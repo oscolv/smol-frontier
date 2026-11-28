@@ -1,0 +1,148 @@
+"""The exposed-bed correction's hydrology inputs, zipped for the download bundle.
+
+``hydro_inputs_zip`` packs the committed flood-stage map, stage-area curve
+and JRC GSW occurrence, the SIH level record smolf reads, and their
+provenance sidecars, byte for byte, plus a ``README.txt`` with sources,
+licences and the removal rule. ``require_levels_match`` refuses a level
+record that disagrees with the published series. The bytes are
+deterministic: the same inputs and date give the same zip.
+"""
+
+import io
+import math
+import zipfile
+from datetime import date
+from pathlib import Path
+
+from smol_frontier.config import settings
+from smol_frontier.hydro.curve import DEFAULT_CURVE_CSV_PATH
+from smol_frontier.hydro.flood_map import (
+    DEFAULT_FLOOD_PATH,
+    DEFAULT_GSW_PATH,
+    FLOOD_NODATA,
+)
+from smol_frontier.hydro.levels import LevelRow
+from smol_frontier.publish.errors import PublishRefused
+
+__all__ = ["HYDRO_ZIP", "hydro_inputs_zip", "require_levels_match"]
+
+HYDRO_ZIP = "hydro_inputs.zip"
+# WHY: published level_m carries two decimals (documents.py rounding).
+_DECIMALS_LEVEL = 2
+
+
+def _sidecar(path: Path) -> Path:
+    return path.with_name(f"{path.name}.json")
+
+
+def _sources(levels_path: Path) -> dict[str, Path]:
+    """Data members by name, in zip order: map, curve, levels, GSW."""
+    return {
+        "flood_stage.tif": DEFAULT_FLOOD_PATH,
+        "flood_stage.tif.json": _sidecar(DEFAULT_FLOOD_PATH),
+        "stage_area_curve.csv": DEFAULT_CURVE_CSV_PATH,
+        "stage_area_curve.csv.json": _sidecar(DEFAULT_CURVE_CSV_PATH),
+        "ENDHD.csv": levels_path,
+        "ENDHD.csv.json": _sidecar(levels_path),
+        "gsw_occurrence_endho_v1_4_2021.tif": DEFAULT_GSW_PATH,
+    }
+
+
+def _readme(year: str, holder: str, licence_url: str) -> bytes:
+    """The zip's README: members, sources, licences, removal rule."""
+    model = settings.BED_CUSHION_MODEL_HA
+    errors = ", ".join(f"{ha:g}" for _, ha in model)
+    stages = ", ".join(f"{h:g}" for h, _ in model)
+    lines = [
+        "Endho Reservoir hydrology inputs (exposed-bed correction)",
+        "=========================================================",
+        "",
+        "The inputs smolf uses to remove hyacinth classified on exposed",
+        "reservoir bed, as committed in the repository (byte for byte):",
+        "",
+        "flood_stage.tif            stage (m a.s.l.) at which each 10 m pixel",
+        f"                           floods; nodata {FLOOD_NODATA:g}. EPSG:32614.",
+        "stage_area_curve.csv       stage-area-volume curve, with the 2.5 and",
+        "                           97.5 percentile bootstrap area bands.",
+        "ENDHD.csv                  daily SIH level record of the reservoir",
+        "                           (station ENDHD), the copy smolf read.",
+        "gsw_occurrence_endho_v1_4_2021.tif",
+        "                           JRC Global Surface Water occurrence, the",
+        "                           source of flood_stage.tif.",
+        "*.json                     provenance sidecar of the file it names.",
+        "",
+        "Sources and licences",
+        "--------------------",
+        "ENDHD.csv: Sistema de Informacion Hidrologica (SIH), CONAGUA, public",
+        "record, https://sih.conagua.gob.mx/ .",
+        "gsw_occurrence_endho_v1_4_2021.tif: JRC Global Surface Water v1.4",
+        "(European Commission, Joint Research Centre), CC BY 4.0; Pekel et",
+        "al., 2016, Nature 540:418-422.",
+        "flood_stage.tif and stage_area_curve.csv: derived by the author.",
+        f"Copyright (c) {year} {holder}. Licensed under the Creative Commons",
+        "Attribution 4.0 International licence (CC BY 4.0):",
+        f"    {licence_url}",
+        "",
+        "Removal rule",
+        "------------",
+        "For a scene with SIH level h (m) on its date:",
+        "",
+        "  cushion(h) = max(model error at h,",
+        "                   (area_p97_5(h) - area_p2_5(h)) / 2)",
+        f"    model error: {errors} ha at {stages} m,",
+        "    linear in between, constant outside (stage_area_curve.csv.json)",
+        "  margin = stage whose curve area is area(h) + cushion(h),",
+        "           never below h",
+        "  removed = hyacinth pixels with flood_stage > h and",
+        "            flood_stage > margin (nodata pixels are never removed)",
+        "",
+        "Hyacinth in the open water or the margin band keeps counting.",
+        "",
+    ]
+    return "\n".join(lines).encode("ascii")
+
+
+def hydro_inputs_zip(
+    day: date, holder: str, licence_url: str, levels_path: Path
+) -> bytes:
+    """The zipped hydrology inputs; ``day`` dates the entries and licence.
+
+    WHY ``day`` from the caller: the bundle takes its date from the latest
+    scene (no wall clock), so a publish always exports the same bytes.
+    """
+    files = {name: path.read_bytes() for name, path in _sources(levels_path).items()}
+    files["README.txt"] = _readme(str(day.year), holder, licence_url)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            info = zipfile.ZipInfo(name, (day.year, day.month, day.day, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            # WHY: downloads are for others; the GSW tif is 0600 on disk.
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+def require_levels_match(scenes: list[dict[str, object]], rows: list[LevelRow]) -> None:
+    """Refuse a level record that disagrees with a published ``level_m``.
+
+    WHY: the zip ships the record smolf reads at export time; a record
+    refreshed after the publish may add newer days, but every published
+    level must still be the record's value on that date.
+    """
+    by_day = {row.date: row.level_m for row in rows}
+    for scene in scenes:
+        published = scene["level_m"]
+        if published is None:
+            continue
+        day = date.fromisoformat(str(scene["date"]))
+        level = by_day.get(day)
+        if level is None or math.isnan(level):
+            msg = f"the SIH level record has no level for {day}, a published scene"
+            raise PublishRefused(msg)
+        if round(level, _DECIMALS_LEVEL) != published:
+            msg = (
+                f"the SIH level record gives {level} m on {day}, but series.json "
+                f"was published with {published} m"
+            )
+            raise PublishRefused(msg)

@@ -9,6 +9,7 @@ import pytest
 from smol_frontier.hydro.curve import DEFAULT_CURVE_CSV_PATH
 from smol_frontier.hydro.flood_map import DEFAULT_FLOOD_PATH, DEFAULT_GSW_PATH
 from smol_frontier.hydro.levels import LevelRow
+from smol_frontier.publish import export
 from smol_frontier.publish.errors import PublishRefused
 from smol_frontier.publish.hydro_inputs import (
     HYDRO_ZIP,
@@ -17,7 +18,8 @@ from smol_frontier.publish.hydro_inputs import (
 )
 
 _DAY = date(2024, 6, 9)
-_HOLDER = "Test Holder"
+# WHY the real holder: the longest name the README must fit in 79 columns.
+_HOLDER = export._HOLDER
 _LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 _MEMBERS = [
     "flood_stage.tif",

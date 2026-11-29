@@ -8,6 +8,7 @@ record that disagrees with the published series. The bytes are
 deterministic: the same inputs and date give the same zip.
 """
 
+import csv
 import io
 import math
 import zipfile
@@ -48,7 +49,16 @@ def _sources(levels_path: Path) -> dict[str, Path]:
     }
 
 
-def _readme(year: str, holder: str, licence_url: str) -> bytes:
+def _stage_range(curve_csv: bytes) -> tuple[float, float]:
+    """Lowest and highest ``stage_m`` of the curve CSV's rows."""
+    rows = csv.DictReader(io.StringIO(curve_csv.decode("utf-8")))
+    stages = [float(row["stage_m"]) for row in rows]
+    return min(stages), max(stages)
+
+
+def _readme(
+    year: str, holder: str, licence_url: str, stage_min: float, stage_max: float
+) -> bytes:
     """The zip's README: members, sources, licences, removal rule."""
     model = settings.BED_CUSHION_MODEL_HA
     errors = ", ".join(f"{ha:g}" for _, ha in model)
@@ -86,16 +96,28 @@ def _readme(year: str, holder: str, licence_url: str) -> bytes:
         "",
         "Removal rule",
         "------------",
+        "Every area below is in ha. stage_area_curve.csv gives areas in km2:",
+        "multiply its area columns by 100. Curve values are read by linear",
+        "interpolation between rows.",
+        "",
         "For a scene with SIH level h (m) on its date:",
         "",
-        "  cushion(h) = max(model error at h,",
-        "                   (area_p97_5(h) - area_p2_5(h)) / 2)",
-        f"    model error: {errors} ha at {stages} m,",
-        "    linear in between, constant outside (stage_area_curve.csv.json)",
-        "  margin = stage whose curve area is area(h) + cushion(h),",
-        "           never below h",
-        "  removed = hyacinth pixels with flood_stage > h and",
-        "            flood_stage > margin (nodata pixels are never removed)",
+        "  area(h)    = area_km2(h) x 100",
+        "  band(h)    = (area_km2_p97_5(h) - area_km2_p2_5(h)) / 2 x 100",
+        "  cushion(h) = max(model error at h, band(h))",
+        f"    model error: {errors} ha at {stages} m, linear in",
+        "    between, constant outside. These are the rounded values smolf",
+        "    uses; stage_area_curve.csv.json keeps them unrounded, in km2",
+        "    (model_error_km2).",
+        "  margin     = stage whose area is area(h) + cushion(h),",
+        "               never below h",
+        "  removed    = hyacinth pixels with flood_stage > h and",
+        "               flood_stage > margin (nodata pixels are never removed)",
+        "",
+        f"The curve covers {stage_min:.2f} to {stage_max:.2f} m. Outside that",
+        "range, area(h) and band(h) take the value of the nearest end row,",
+        f"and a target area beyond the curve gives its top stage, {stage_max:.2f} m.",
+        f"So above {stage_max:.2f} m the margin equals h.",
         "",
         "Hyacinth in the open water or the margin band keeps counting.",
         "",
@@ -112,7 +134,10 @@ def hydro_inputs_zip(
     scene (no wall clock), so a publish always exports the same bytes.
     """
     files = {name: path.read_bytes() for name, path in _sources(levels_path).items()}
-    files["README.txt"] = _readme(str(day.year), holder, licence_url)
+    stage_min, stage_max = _stage_range(files["stage_area_curve.csv"])
+    files["README.txt"] = _readme(
+        str(day.year), holder, licence_url, stage_min, stage_max
+    )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in files.items():

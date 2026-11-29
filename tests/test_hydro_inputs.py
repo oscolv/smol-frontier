@@ -93,6 +93,19 @@ def test_readme_states_rule_and_licences(levels: Path) -> None:
         assert needle in text, needle
 
 
+def test_readme_states_units_and_curve_range(levels: Path) -> None:
+    text = _zip(levels).read("README.txt").decode("ascii")
+    for needle in (
+        "area_km2_p97_5",
+        "area_km2_p2_5",
+        "x 100",
+        "model_error_km2",
+        "2003.99 to 2018.50 m",
+        "above 2018.50 m the margin equals h",
+    ):
+        assert needle in text, needle
+
+
 def _row(day: date, level: float) -> LevelRow:
     return LevelRow(date=day, level_m=level, volume_hm3=60.0)
 

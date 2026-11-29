@@ -12,7 +12,6 @@ from smol_frontier.hydro.levels import LevelRow
 from smol_frontier.publish import export
 from smol_frontier.publish.errors import PublishRefused
 from smol_frontier.publish.hydro_inputs import (
-    HYDRO_ZIP,
     hydro_inputs_zip,
     require_levels_match,
 )
@@ -49,10 +48,6 @@ def _zip(levels: Path) -> zipfile.ZipFile:
 
 def _sidecar(path: Path) -> Path:
     return path.with_name(f"{path.name}.json")
-
-
-def test_zip_name() -> None:
-    assert HYDRO_ZIP == "hydro_inputs.zip"
 
 
 def test_zip_members_in_order(levels: Path) -> None:

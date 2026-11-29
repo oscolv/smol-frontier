@@ -174,8 +174,11 @@ def _write_sih(path: Path, rows: list[tuple[str, float]]) -> Path:
 
 # WHY: the synthetic series publishes level_m 2010.12 on these days; the
 #   export refuses a level record that disagrees with any of them.
-_SERIES_LEVELS = [("2024-01-01", 2010.123), ("2024-01-02", 2010.123)]
-_SERIES_LEVELS += [("2024-01-05", 2010.123)]
+_SERIES_LEVELS = [
+    ("2024-01-01", 2010.123),
+    ("2024-01-02", 2010.123),
+    ("2024-01-05", 2010.123),
+]
 
 
 @pytest.fixture(autouse=True)

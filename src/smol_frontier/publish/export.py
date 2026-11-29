@@ -490,8 +490,8 @@ README_EN = ReadmeText(
         "reservoir_outline.zip is the reservoir polygon as a shapefile, with "
         "its own README; hydro_inputs.zip holds the hydrology inputs of the "
         "exposed-bed correction (flood-stage map, stage-area curve, SIH level "
-        "record, JRC GSW occurrence), with its own README. To check the files, run `sha256sum -c SHA256SUMS` "
-        "in this folder. "
+        "record, JRC GSW occurrence), with its own README. To check the "
+        "files, run `sha256sum -c SHA256SUMS` in this folder. "
         "README.txt (English) and LEEME.txt (Spanish) describe the same data; "
         "if they differ, LEEME.txt prevails."
     ),

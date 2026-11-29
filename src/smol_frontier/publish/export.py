@@ -1,16 +1,19 @@
 """Export: downloadable files derived from a finished publish.
 
-``export_files`` is pure: the parsed ``series.json`` and ``latest.json``
-plus the ``series.json`` sha256 go in, ``{filename: bytes}`` comes out:
+``export_files`` takes the parsed ``series.json`` and ``latest.json``,
+the ``series.json`` sha256 and the SIH level record's path, and returns
+``{filename: bytes}``:
 ``series.csv`` (one row per scene), ``series_monthly.csv`` (the monthly
 medians), ``README.txt`` and its Spanish counterpart ``LEEME.txt`` (licence,
 disclaimer, citation, sources, provenance, column dictionary),
-``reservoir_outline.zip`` (the AOI polygon as a shapefile) and
-``SHA256SUMS`` over the other five.
+``reservoir_outline.zip`` (the AOI polygon as a shapefile),
+``hydro_inputs.zip`` (the exposed-bed correction's committed hydrology
+inputs and the SIH level record) and ``SHA256SUMS`` over the other six.
 ``export_publish`` reads a publish directory, verifies it against its own
 integrity index and the packaged schemas, and swaps the files into the
-output directory by rename. It reads only the published contract and the
-committed AOI polygon: no network, no scene cache, no run directory. The
+output directory by rename. It reads only the published contract, the
+committed AOI polygon and hydrology inputs, and the SIH level record: no
+network, no scene cache, no run directory. The
 exports are outside the contract; nothing here changes the published files
 or their schemas.
 """
@@ -28,8 +31,14 @@ from pathlib import Path
 from typing import NamedTuple
 
 from smol_frontier import __version__, aoi, paths
+from smol_frontier.hydro.levels import LevelRow, LevelsError, parse_levels_bytes
 from smol_frontier.publish.documents import validate
 from smol_frontier.publish.errors import ContractInvalid, PublishRefused
+from smol_frontier.publish.hydro_inputs import (
+    HYDRO_ZIP,
+    hydro_inputs_zip,
+    require_levels_match,
+)
 from smol_frontier.publish.outline import OUTLINE_ZIP, outline_zip
 from smol_frontier.publish.writer import (
     INDEX_FILE,
@@ -50,6 +59,7 @@ EXPORT_FILES = frozenset(
         "README.txt",
         "LEEME.txt",
         OUTLINE_ZIP,
+        HYDRO_ZIP,
         "SHA256SUMS",
     }
 )
@@ -58,6 +68,7 @@ EXPORT_FILES = frozenset(
 _SUMMED_FILES = (
     "LEEME.txt",
     "README.txt",
+    HYDRO_ZIP,
     OUTLINE_ZIP,
     "series.csv",
     "series_monthly.csv",
@@ -477,8 +488,10 @@ README_EN = ReadmeText(
         "of the run (POOR scenes included, with empty figure cells); "
         "series_monthly.csv has the monthly median of the corrected hectares; "
         "reservoir_outline.zip is the reservoir polygon as a shapefile, with "
-        "its own README. To check the files, run `sha256sum -c SHA256SUMS` "
-        "in this folder. "
+        "its own README; hydro_inputs.zip holds the hydrology inputs of the "
+        "exposed-bed correction (flood-stage map, stage-area curve, SIH level "
+        "record, JRC GSW occurrence), with its own README. To check the "
+        "files, run `sha256sum -c SHA256SUMS` in this folder. "
         "README.txt (English) and LEEME.txt (Spanish) describe the same data; "
         "if they differ, LEEME.txt prevails."
     ),
@@ -734,7 +747,10 @@ README_ES = ReadmeText(
         "escenas POOR, con las celdas de cifras vacías); series_monthly.csv "
         "tiene la mediana mensual de las hectáreas corregidas; "
         "reservoir_outline.zip es el polígono del vaso como shapefile, con su "
-        "propio README (en inglés). Para verificar "
+        "propio README (en inglés); hydro_inputs.zip contiene los insumos "
+        "hidrológicos de la corrección por lecho expuesto (mapa de cota de "
+        "inundación, curva cota–área, registro de niveles del SIH, ocurrencia "
+        "JRC GSW), con su propio README (en inglés). Para verificar "
         "los archivos, ejecute `sha256sum -c SHA256SUMS` en esta carpeta. "
         "Los nombres de columna y los códigos (GOOD, EXPOSED_BED, ...) están en "
         "inglés en los CSV; el diccionario de abajo los explica. LEEME.txt "
@@ -896,10 +912,20 @@ def _sha256sums(files: dict[str, bytes]) -> bytes:
     return "".join(lines).encode("ascii")
 
 
+def _level_rows(levels_path: Path) -> list[LevelRow]:
+    """The SIH record's rows; PublishRefused if unreadable or malformed."""
+    try:
+        return parse_levels_bytes(levels_path.read_bytes())
+    except (OSError, LevelsError) as exc:
+        msg = f"cannot read the SIH level record {levels_path}: {exc}"
+        raise PublishRefused(msg) from exc
+
+
 def export_files(
     series_doc: dict[str, object],
     latest_doc: dict[str, object],
     series_json_sha256: str,
+    levels_path: Path,
 ) -> dict[str, bytes]:
     """The export files, by name, of one publish's parsed documents.
 
@@ -907,11 +933,14 @@ def export_files(
     scenes included; ``series_monthly.csv`` one row per ``monthly`` entry.
     Both carry the provenance columns. ``latest_doc`` supplies only the
     README's year, ``reservoir_area_ha`` and ``constants``, and dates the
-    outline zip. Raises PublishRefused when ``latest_doc`` belongs to
-    another run, or when the committed AOI is not the polygon it was
-    published with. Deterministic: no clock.
+    outline and hydrology zips. ``levels_path`` is the SIH level record
+    the hydrology zip ships. Raises PublishRefused when ``latest_doc``
+    belongs to another run, when the committed AOI is not the polygon it
+    was published with, or when the level record disagrees with a
+    published ``level_m``. Deterministic: no clock.
     """
     _require_same_run(series_doc, latest_doc, "latest.json")
+    require_levels_match(series_doc["scenes"], _level_rows(levels_path))
     provenance = _provenance(series_doc, series_json_sha256)
     scenes = [_scene_values(scene) for scene in series_doc["scenes"]]
     files = {
@@ -923,6 +952,8 @@ def export_files(
     for text in (README_EN, README_ES):
         files[text.filename] = _readme(series_doc, latest_doc, series_json_sha256, text)
     files[OUTLINE_ZIP] = _outline(latest_doc)
+    day = date.fromisoformat(str(latest_doc["date"]))
+    files[HYDRO_ZIP] = hydro_inputs_zip(day, _HOLDER, _LICENCE_URL, levels_path)
     files["SHA256SUMS"] = _sha256sums(files)
     return files
 
@@ -1076,7 +1107,9 @@ def export_publish(from_dir: Path | None = None, out_dir: Path | None = None) ->
     source = paths.publish_dir() if from_dir is None else Path(from_dir)
     target = paths.downloads_dir() if out_dir is None else Path(out_dir)
     series_doc, latest_doc, series_json_sha256 = read_publish(source)
-    files = export_files(series_doc, latest_doc, series_json_sha256)
+    files = export_files(
+        series_doc, latest_doc, series_json_sha256, paths.levels_read_path()
+    )
     real = resolve_export_dir(source, target)
     write_export(real, files, target)
     return target

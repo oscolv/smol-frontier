@@ -12,6 +12,7 @@ import io
 import itertools
 import json
 import re
+import tempfile
 import zipfile
 from importlib import resources
 from pathlib import Path
@@ -153,6 +154,45 @@ def levels(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+_SIH_HEADER = (
+    "Header line\r\n\r\n"
+    "Estacion,Fecha,Nivel(m),Precipitacion(mm),VolumenAlm(Mm3),"
+    "ObraToma(m3/s),Vertedor(m3/s),Derrame(m3/s),Evaporacion(mm)\r\n"
+)
+
+
+def _write_sih(path: Path, rows: list[tuple[str, float]]) -> Path:
+    """A SIH-format level record with ``(date, level)`` rows, plus a sidecar."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = "".join(f"ENDHD,{day},{level},,,,,,\r\n" for day, level in rows)
+    path.write_text(_SIH_HEADER + body, encoding="utf-8")
+    path.with_name(f"{path.name}.json").write_text('{"n_days": 0}\n')
+    return path
+
+
+# WHY: the synthetic series publishes level_m 2010.12 on these days; the
+#   export refuses a level record that disagrees with any of them.
+_SERIES_LEVELS = [
+    ("2024-01-01", 2010.123),
+    ("2024-01-02", 2010.123),
+    ("2024-01-05", 2010.123),
+]
+
+
+@pytest.fixture(autouse=True)
+def data_dir(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """A data folder whose refreshed SIH record matches the synthetic series.
+
+    WHY outside ``tmp_path``: several tests list ``tmp_path`` exactly.
+    """
+    data = tmp_path_factory.mktemp("data")
+    _write_sih(data / "hydro/ENDHD.csv", _SERIES_LEVELS)
+    monkeypatch.setenv(paths.DATA_DIR_ENV, str(data))
+    return data
 
 
 @pytest.fixture
@@ -338,11 +378,8 @@ def test_export_creates_missing_parents(pub: Path, tmp_path: Path) -> None:
     assert (out / "series.csv").is_file()
 
 
-def test_export_defaults_follow_data_dir(
-    pub: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    data = tmp_path / "data"
-    monkeypatch.setenv(paths.DATA_DIR_ENV, str(data))
+def test_export_defaults_follow_data_dir(pub: Path, data_dir: Path) -> None:
+    data = data_dir
     default_pub = data / "outputs/publish"
     default_pub.parent.mkdir(parents=True)
     pub.rename(default_pub)
@@ -495,7 +532,7 @@ def test_export_refuses_out_holding_a_foreign_file(
     ]
 
 
-def test_export_allowlist_is_the_six_bundle_files() -> None:
+def test_export_allowlist_is_the_seven_bundle_files() -> None:
     assert export.EXPORT_FILES == frozenset(
         {
             "series.csv",
@@ -503,6 +540,7 @@ def test_export_allowlist_is_the_six_bundle_files() -> None:
             "README.txt",
             "LEEME.txt",
             "reservoir_outline.zip",
+            "hydro_inputs.zip",
             "SHA256SUMS",
         }
     )
@@ -711,7 +749,10 @@ def _pure_files(*scenes: dict, monthly: list | None = None) -> dict[str, bytes]:
         "scenes": list(scenes),
         "monthly": monthly or [],
     }
-    files = export.export_files(document, _PURE_LATEST, "ab" * 32)
+    rows = [(s["date"], s["level_m"]) for s in scenes if s["level_m"] is not None]
+    with tempfile.TemporaryDirectory() as tmp:
+        record = _write_sih(Path(tmp) / "ENDHD.csv", rows)
+        files = export.export_files(document, _PURE_LATEST, "ab" * 32, record)
     assert set(files) == export.EXPORT_FILES
     return files
 
@@ -784,7 +825,10 @@ def test_pure_refuses_latest_from_another_run() -> None:
     }
     with pytest.raises(publish.PublishRefused, match="run"):
         export.export_files(
-            document, {"run_id": "other", "series_sha256": SERIES_SHA}, "ab" * 32
+            document,
+            {"run_id": "other", "series_sha256": SERIES_SHA},
+            "ab" * 32,
+            Path("unread.csv"),
         )
 
 
@@ -945,6 +989,7 @@ def test_sha256sums_verify_the_bundle(pub: Path, tmp_path: Path) -> None:
         [
             "LEEME.txt",
             "README.txt",
+            "hydro_inputs.zip",
             "reservoir_outline.zip",
             "series.csv",
             "series_monthly.csv",
@@ -1011,3 +1056,72 @@ def test_spanish_dictionary_has_the_same_columns() -> None:
     assert set(export.COLUMN_DICTIONARY_ES) == set(export.COLUMN_DICTIONARY)
     for name, entry in export.COLUMN_DICTIONARY_ES.items():
         assert entry.unit and entry.meaning and entry.empty_when, name
+
+
+# --- hydrology inputs zip ------------------------------------------------------
+
+
+def test_readmes_mention_hydro_zip(pub: Path, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    assert _export(pub, out).exit_code == 0
+    for name in ("README.txt", "LEEME.txt"):
+        assert "hydro_inputs.zip" in (out / name).read_text(encoding="utf-8"), name
+
+
+def test_export_ships_the_refreshed_level_record(
+    pub: Path, tmp_path: Path, data_dir: Path
+) -> None:
+    out = tmp_path / "downloads"
+    assert _export(pub, out).exit_code == 0
+    with zipfile.ZipFile(out / "hydro_inputs.zip") as archive:
+        shipped = archive.read("ENDHD.csv")
+    assert shipped == (data_dir / "hydro/ENDHD.csv").read_bytes()
+
+
+def test_export_ships_committed_record_without_refresh(
+    pub: Path, tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (data_dir / "hydro/ENDHD.csv").unlink()
+    (data_dir / "hydro/ENDHD.csv.json").unlink()
+    # WHY: the committed record's real levels are not the synthetic ones.
+    monkeypatch.setattr(export, "require_levels_match", lambda scenes, rows: None)
+    out = tmp_path / "downloads"
+    assert _export(pub, out).exit_code == 0
+    with zipfile.ZipFile(out / "hydro_inputs.zip") as archive:
+        shipped = archive.read("ENDHD.csv")
+    assert shipped == paths.COMMITTED_LEVELS_PATH.read_bytes()
+
+
+def test_export_refuses_level_record_mismatch(
+    pub: Path, tmp_path: Path, data_dir: Path
+) -> None:
+    rows = [
+        (day, 2010.2 if day == "2024-01-02" else level) for day, level in _SERIES_LEVELS
+    ]
+    _write_sih(data_dir / "hydro/ENDHD.csv", rows)
+    out = tmp_path / "downloads"
+    out.mkdir()
+    (out / "series.csv").write_text("old\n")
+    result = _export(pub, out)
+    assert result.exit_code == 2
+    assert "2024-01-02" in result.output
+    assert (out / "series.csv").read_text() == "old\n"
+
+
+def test_export_refuses_unreadable_level_record(
+    pub: Path, tmp_path: Path, data_dir: Path
+) -> None:
+    (data_dir / "hydro/ENDHD.csv").write_text("<html>not a SIH record</html>\n")
+    out = tmp_path / "downloads"
+    result = _export(pub, out)
+    assert result.exit_code == 2, result.output
+    assert "ENDHD.csv" in result.output
+    assert not out.exists()
+
+
+def test_hydro_readme_names_the_level_record_source(pub: Path, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    assert _export(pub, out).exit_code == 0
+    with zipfile.ZipFile(out / "hydro_inputs.zip") as archive:
+        text = archive.read("README.txt").decode("ascii")
+    assert "except ENDHD.csv" in text

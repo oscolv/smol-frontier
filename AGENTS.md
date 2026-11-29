@@ -47,9 +47,10 @@ The pipeline in order, one line per stage:
   `docs/contract.md`)
 - Download bundle — `publish/export.py` (`smolf export series-csv`;
   `series.csv`, `series_monthly.csv`, `README.txt`, `LEEME.txt`,
-  `reservoir_outline.zip` (`publish/outline.py`, the AOI as a shapefile)
-  and `SHA256SUMS` from a verified publish; outside the contract, see
-  `docs/downloads.md`)
+  `reservoir_outline.zip` (`publish/outline.py`, the AOI as a shapefile),
+  `hydro_inputs.zip` (`publish/hydro_inputs.py`, the committed hydrology
+  inputs and the SIH level record as is) and `SHA256SUMS` from a verified
+  publish; outside the contract, see `docs/downloads.md`)
 - Per-scene maps — `publish/map_export.py` (`smolf export maps`; one
   published-format class map per scene with figures, built with
   `build_map` or kept from the previous export when its `map_key`, smolf

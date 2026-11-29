@@ -21,11 +21,13 @@ The bundle is **not part of the publish contract** (`docs/contract.md`):
 - it has no JSON Schema. Its layout may change in any smolf release, so
   a downstream consumer that needs stable fields reads `series.json`.
 
-The bundle only re-expresses figures the contract already publishes. It
-computes nothing new: every cell is a field of `series.json`, and the
-README's constants and reservoir area come from `latest.json`. The
-outline zip is the committed AOI polygon, checked against `latest.json`'s
-reservoir area.
+The bundle computes nothing new. Its figures re-express the contract:
+every cell is a field of `series.json`, and the README's constants and
+reservoir area come from `latest.json`. The outline zip is the committed
+AOI polygon, checked against `latest.json`'s reservoir area. The
+hydrology zip carries the inputs of the exposed-bed correction as they
+are (committed files and the SIH level record smolf reads), the record
+checked against `series.json`'s levels.
 
 ## Command
 
@@ -43,9 +45,12 @@ With `SMOLF_DATA_DIR` set, the defaults become
 (resolved at call time by `paths.py`); an explicit option always wins.
 
 The command reads the published contract (`publish.json`, `series.json`
-and `latest.json`) and the committed AOI polygon for the outline zip. It
-makes no network call and reads no scene cache or run directory. On success it prints `exported: <dir>` on
-stdout.
+and `latest.json`), the committed AOI polygon for the outline zip, and
+for the hydrology zip the committed `data/hydro/` inputs and the SIH
+level record (`paths.levels_read_path()`: the refreshed copy under
+`$SMOLF_DATA_DIR/hydro/` when it exists, else the committed one). It
+makes no network call and reads no scene cache or run directory. On
+success it prints `exported: <dir>` on stdout.
 
 ## Files
 
@@ -57,7 +62,8 @@ series_monthly.csv   one row per series.json `monthly` entry
 README.txt           licence, disclaimer, citation, sources, provenance, column dictionary
 LEEME.txt            the same in Spanish (prevails if the two differ)
 reservoir_outline.zip  the reservoir polygon (vaso) as a zipped shapefile
-SHA256SUMS           sha256 of the five files above
+hydro_inputs.zip     the exposed-bed correction's hydrology inputs
+SHA256SUMS           sha256 of the six files above
 ```
 
 - `series.csv` keeps POOR scenes, with their figure cells empty, so the
@@ -103,6 +109,35 @@ short English `README.txt`:
   ring convention (exterior clockwise).
 - Deterministic: fixed member order and timestamps (the latest scene's
   date), and the `.dbf` header date set to the same day.
+
+### Hydrology inputs
+
+`hydro_inputs.zip` (first released in smolf 0.15.0) lets a reader rerun
+or check the exposed-bed correction without the repository. It holds,
+byte for byte, in this order:
+
+| Member | What it is |
+| --- | --- |
+| `flood_stage.tif` (+ `.json`) | Stage (m a.s.l.) at which each 10 m reservoir pixel floods, EPSG:32614, nodata -9999 (`hydro/flood_map.py`). |
+| `stage_area_curve.csv` (+ `.json`) | Stage–area–volume curve with the 2.5 / 97.5 percentile bootstrap area bands (`hydro/curve.py`); the sidecar carries the model errors. |
+| `ENDHD.csv` (+ `.json`) | The SIH daily level record (station ENDHD) smolf read, with its download provenance. |
+| `gsw_occurrence_endho_v1_4_2021.tif` | JRC Global Surface Water v1.4 occurrence clip, the source of the flood-stage map. |
+| `README.txt` | What each member is, sources and licences, and the removal rule. |
+
+- The README states the rule of `hydro/bed.py`: the cushion is the larger
+  of the model error (from `BED_CUSHION_MODEL_HA`) and half the bootstrap
+  band width at the day's level; the margin is the stage whose area
+  exceeds the level's area by the cushion, never below the level; hyacinth
+  is removed where the flood stage is above both the level and the margin.
+- Licences: the curve and flood map are derived by the author (CC BY 4.0,
+  same holder as the bundle); the GSW clip is JRC's (CC BY 4.0, Pekel et
+  al., 2016); the level record is the SIH's public record.
+- The level record must agree with the publish: every non-null `level_m`
+  in `series.json` must be the record's level on that date, rounded to 2
+  decimals. A record refreshed after the publish passes as long as it
+  only added days.
+- Deterministic: fixed member order, timestamps on `latest.json`'s date
+  (the same day as the outline zip) and mode 0644 for every member.
 
 ## Columns
 
@@ -171,8 +206,8 @@ ENDHD), and JRC Global Surface Water v1.4 for the reservoir polygon.
 ## Verification
 
 `SHA256SUMS` is in `sha256sum` format and covers `LEEME.txt`,
-`README.txt`, `reservoir_outline.zip`, `series.csv` and
-`series_monthly.csv` (not itself). In the bundle
+`README.txt`, `hydro_inputs.zip`, `reservoir_outline.zip`, `series.csv`
+and `series_monthly.csv` (not itself). In the bundle
 folder:
 
 ```sh
@@ -191,7 +226,7 @@ The files are written into a sibling staging directory
 reader never sees a half-written bundle and a failure keeps the previous
 one. `--out` is resolved to its real path first, so exporting through a
 symlink replaces the target and keeps the link. `--out` may only hold
-the six bundle files; anything else is someone else's data.
+the seven bundle files; anything else is someone else's data.
 
 ## Refusals and exit codes
 
@@ -218,7 +253,11 @@ the six bundle files; anything else is someone else's data.
 - `--out` is the publish directory or inside it;
 - the committed AOI polygon does not give `latest.json`'s
   `reservoir_area_ha` (the polygon changed after the publish);
-- `--out` holds anything other than the six bundle files as regular
+- the SIH level record cannot be read or parsed;
+- the SIH level record has no level, or a different one, on the date of
+  a published scene with a `level_m` (the record changed after the
+  publish; rebuild the series and publish again);
+- `--out` holds anything other than the seven bundle files as regular
   files (another file, a subdirectory or a symlink);
 - a symlink in the `--out` path is broken or cannot be resolved, or
   `--out` is missing while several `.<name>.previous-*` directories

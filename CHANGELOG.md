@@ -10,6 +10,16 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `smolf export series-csv` also writes `hydro_inputs.zip`: the
+  flood-stage map, stage–area curve, SIH level record and JRC GSW
+  occurrence the exposed-bed correction uses, byte for byte with their
+  provenance sidecars, plus a README with sources, licences and the
+  removal rule. The export refuses a level record that disagrees with a
+  published `level_m`. `SHA256SUMS`, `README.txt` and `LEEME.txt` cover
+  the new file.
+
 ## [0.14.0] - 2026-11-27
 
 Contract: schema 3.4.0, unchanged.

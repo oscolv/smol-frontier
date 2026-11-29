@@ -12,7 +12,6 @@
 
 ## Layout and toolchain
 
-- Package layout: `src/smol_frontier/`; CLI is `smolf` (Typer).
 - Run everything with `uv run` (`uv run pytest`, `uv run ruff check .`,
   `uv run smolf ...`). The environment lives in `.venv/` at the repo root.
 
@@ -89,26 +88,6 @@ Method and design rules live in `docs/method.md` and `docs/decisions.md`.
   `…_v2026-11-19.csv` (468 scenes, with the haze rescue; the identity
   gate's reference) and `…_v2026-10-22.csv` (465 scenes, the rescue-off
   baseline for `smolf gate identity --baseline`), plus `gate_scenes.csv`.
-- `data/cache/` — ingested scenes (gitignored, regenerable via
-  `smolf fetch`).
-- `outputs/` — classified GeoTIFFs (gitignored, regenerable via
-  `smolf classify`).
-- `outputs/series/` — series runs, one directory per run id with scene
-  JSONs, `series.csv`, and `manifest.json` (gitignored, regenerable via
-  `smolf series build`).
-- `outputs/publish/` — the published data contract (`latest.json`,
-  `series.json`, `publish.json`, the latest scene's map; gitignored,
-  regenerable via `smolf publish`).
-- `outputs/downloads/` — the download bundle derived from the publish
-  (`series.csv`, `series_monthly.csv`, `README.txt`, `LEEME.txt`,
-  `reservoir_outline.zip`, `SHA256SUMS`; gitignored, regenerable via
-  `smolf export series-csv`).
-- `outputs/maps/` — the per-scene class maps of the publish
-  (`<date>_<item_id>.tif`, `index.csv`, `README.txt`, `SHA256SUMS`;
-  gitignored, regenerable via `smolf export maps`).
-- `outputs/viewer/` — the per-date viewer archive of the publish
-  (`<date>_<item_id>/`, `index.json`, `README.txt`, `SHA256SUMS`;
-  gitignored, regenerable via `smolf export viewer`).
 - `$SMOLF_DATA_DIR/` — when set (read at call time by `paths.py`), holds
   every write instead: `cache/`, `outputs/…` (same subfolders as above,
   `outputs/downloads/`, `outputs/maps/` and `outputs/viewer/` included) and

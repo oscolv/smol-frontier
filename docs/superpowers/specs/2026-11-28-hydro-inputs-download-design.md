@@ -54,7 +54,7 @@ downloadable, even the ones only needed to rebuild the flood-stage map.
   that date (rounded to 2 decimals), so the zip never ships a record
   that disagrees with the published series. A record that only grew
   newer days passes.
-- Deterministic zip: fixed member order, timestamps = latest scene's
+- Deterministic zip: fixed member order, timestamps = `latest.json`'s
   date, regular file mode 0644 (the committed GSW tif is 0600 on disk).
 - Zip helper lives next to `publish/outline.py` (e.g.
   `publish/hydro_inputs.py`); paths come from the existing module

@@ -136,8 +136,8 @@ byte for byte, in this order:
   in `series.json` must be the record's level on that date, rounded to 2
   decimals. A record refreshed after the publish passes as long as it
   only added days.
-- Deterministic: fixed member order, timestamps on the latest scene's
-  date and mode 0644 for every member.
+- Deterministic: fixed member order, timestamps on `latest.json`'s date
+  (the same day as the outline zip) and mode 0644 for every member.
 
 ## Columns
 
@@ -253,6 +253,7 @@ the seven bundle files; anything else is someone else's data.
 - `--out` is the publish directory or inside it;
 - the committed AOI polygon does not give `latest.json`'s
   `reservoir_area_ha` (the polygon changed after the publish);
+- the SIH level record cannot be read or parsed;
 - the SIH level record has no level, or a different one, on the date of
   a published scene with a `level_m` (the record changed after the
   publish; rebuild the series and publish again);

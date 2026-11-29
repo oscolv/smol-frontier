@@ -7,8 +7,8 @@ the ``series.json`` sha256 and the SIH level record's path, and returns
 medians), ``README.txt`` and its Spanish counterpart ``LEEME.txt`` (licence,
 disclaimer, citation, sources, provenance, column dictionary),
 ``reservoir_outline.zip`` (the AOI polygon as a shapefile),
-``hydro_inputs.zip`` (the exposed-bed correction's hydrology inputs as
-committed) and ``SHA256SUMS`` over the other six.
+``hydro_inputs.zip`` (the exposed-bed correction's committed hydrology
+inputs and the SIH level record) and ``SHA256SUMS`` over the other six.
 ``export_publish`` reads a publish directory, verifies it against its own
 integrity index and the packaged schemas, and swaps the files into the
 output directory by rename. It reads only the published contract, the
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from smol_frontier import __version__, aoi, paths
-from smol_frontier.hydro.levels import parse_levels_bytes
+from smol_frontier.hydro.levels import LevelRow, LevelsError, parse_levels_bytes
 from smol_frontier.publish.documents import validate
 from smol_frontier.publish.errors import ContractInvalid, PublishRefused
 from smol_frontier.publish.hydro_inputs import (
@@ -912,6 +912,15 @@ def _sha256sums(files: dict[str, bytes]) -> bytes:
     return "".join(lines).encode("ascii")
 
 
+def _level_rows(levels_path: Path) -> list[LevelRow]:
+    """The SIH record's rows; PublishRefused if unreadable or malformed."""
+    try:
+        return parse_levels_bytes(levels_path.read_bytes())
+    except (OSError, LevelsError) as exc:
+        msg = f"cannot read the SIH level record {levels_path}: {exc}"
+        raise PublishRefused(msg) from exc
+
+
 def export_files(
     series_doc: dict[str, object],
     latest_doc: dict[str, object],
@@ -931,9 +940,7 @@ def export_files(
     published ``level_m``. Deterministic: no clock.
     """
     _require_same_run(series_doc, latest_doc, "latest.json")
-    require_levels_match(
-        series_doc["scenes"], parse_levels_bytes(levels_path.read_bytes())
-    )
+    require_levels_match(series_doc["scenes"], _level_rows(levels_path))
     provenance = _provenance(series_doc, series_json_sha256)
     scenes = [_scene_values(scene) for scene in series_doc["scenes"]]
     files = {

@@ -1106,3 +1106,22 @@ def test_export_refuses_level_record_mismatch(
     assert result.exit_code == 2
     assert "2024-01-02" in result.output
     assert (out / "series.csv").read_text() == "old\n"
+
+
+def test_export_refuses_unreadable_level_record(
+    pub: Path, tmp_path: Path, data_dir: Path
+) -> None:
+    (data_dir / "hydro/ENDHD.csv").write_text("<html>not a SIH record</html>\n")
+    out = tmp_path / "downloads"
+    result = _export(pub, out)
+    assert result.exit_code == 2, result.output
+    assert "ENDHD.csv" in result.output
+    assert not out.exists()
+
+
+def test_hydro_readme_names_the_level_record_source(pub: Path, tmp_path: Path) -> None:
+    out = tmp_path / "downloads"
+    assert _export(pub, out).exit_code == 0
+    with zipfile.ZipFile(out / "hydro_inputs.zip") as archive:
+        text = archive.read("README.txt").decode("ascii")
+    assert "except ENDHD.csv" in text

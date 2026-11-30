@@ -436,7 +436,7 @@ def test_publish_latest_golden_values(
         "cover_band": "RED",
         "display_status": "FULL",
         "display_ha": {"total": 631, "dense": 400, "interface": 231},
-        "schema_version": "3.5.0",
+        "schema_version": "3.6.0",
         "smolf_version": __version__,
         "newest_acquisition": {
             "date": "2024-01-05",
@@ -1049,7 +1049,7 @@ def test_publish_series_entries_and_order(series_root: Path, tmp_path: Path) -> 
     ]
     assert doc["run_id"] == RUN_ID
     assert doc["series_sha256"] == "cd" * 32
-    assert doc["schema_version"] == "3.5.0"
+    assert doc["schema_version"] == "3.6.0"
     assert doc["smolf_version"] == __version__
     assert [
         (s["quality_light"], s["bed_applied"], s["display_status"]) for s in scenes
@@ -1433,7 +1433,7 @@ def test_publish_series_3_3_0_schema_accepts_the_curve_block(
     series_root: Path, tmp_path: Path
 ) -> None:
     doc = _series_run(series_root, tmp_path)
-    assert doc["schema_version"] == "3.5.0"
+    assert doc["schema_version"] == "3.6.0"
     schema = json.loads(SCHEMA_3_3_0.read_text(encoding="utf-8"))
     assert "stage_area_curve" not in schema["properties"]
     Draft202012Validator(schema).validate(doc)
@@ -2440,9 +2440,76 @@ def test_series_schema_growth_fit_shape(logistic_series_doc: dict) -> None:
 
 
 def test_series_3_4_0_schema_accepts_growth_fit(logistic_series_doc: dict) -> None:
-    assert logistic_series_doc["schema_version"] == publish.SCHEMA_VERSION == "3.5.0"
+    assert logistic_series_doc["schema_version"] == publish.SCHEMA_VERSION == "3.6.0"
     schema = json.loads(SCHEMA_3_4_0.read_text(encoding="utf-8"))
     assert "growth_fit" not in schema["properties"]
+    Draft202012Validator(schema).validate(logistic_series_doc)
+
+
+# --- growth_curve (contract 3.6.0) --------------------------------------------
+
+SCHEMA_3_5_0 = Path(__file__).parent / "fixtures/schemas_3_5_0/series.schema.json"
+
+
+def test_series_json_growth_curve_from_fixture_scenes(
+    logistic_series_doc: dict,
+) -> None:
+    doc = logistic_series_doc
+    block = doc["growth_curve"]
+    assert block == outbreak_2024.growth_curve(doc["scenes"])
+    assert block["a0_ha"] == pytest.approx(22.51, abs=0.01)
+    assert len(block["points"]) == doc["growth_fit"]["n"] == 17
+    assert len(block["curve"]) == 171
+    publish.validate("series", doc)
+
+
+def test_publish_writes_null_growth_curve_with_null_growth_fit(
+    series_root: Path, tmp_path: Path
+) -> None:
+    doc = _series_run(series_root, tmp_path)
+    assert doc["growth_fit"] is None and doc["growth_curve"] is None
+    publish.validate("series", doc)
+
+
+def test_series_schema_growth_curve_shape(logistic_series_doc: dict) -> None:
+    good = logistic_series_doc
+    block = good["growth_curve"]
+    publish.validate("series", {**good, "growth_curve": None})
+    no_band = {
+        **block,
+        "band_replicates": 0,
+        "curve": [
+            {**c, "band_low_ha": None, "band_high_ha": None} for c in block["curve"]
+        ],
+    }
+    publish.validate("series", {**good, "growth_curve": no_band})
+    missing = {k: v for k, v in good.items() if k != "growth_curve"}
+    with pytest.raises(publish.ContractInvalid):
+        publish.validate("series", missing)
+    point, day = block["points"][0], block["curve"][0]
+    bad_blocks = [{k: v for k, v in block.items() if k != key} for key in block]
+    bad_blocks += [
+        {**block, "extra": 1},
+        {**block, "a0_ha": None},
+        {**block, "band_level": 0.9},
+        {**block, "band_replicates": -1},
+        {**block, "band_replicates": 1.5},
+        {**block, "points": [{**point, "extra": 1}]},
+        {**block, "points": [{"date": point["date"]}]},
+        {**block, "points": [{**point, "ha": None}]},
+        {**block, "curve": [{**day, "extra": 1}]},
+        {**block, "curve": [{**day, "ha": None}]},
+        {**block, "curve": [{k: v for k, v in day.items() if k != "band_low_ha"}]},
+        {**block, "curve": [{**day, "date": "2024-7-29"}]},
+    ]
+    for bad in bad_blocks:
+        with pytest.raises(publish.ContractInvalid):
+            publish.validate("series", {**good, "growth_curve": bad})
+
+
+def test_series_3_5_0_schema_accepts_growth_curve(logistic_series_doc: dict) -> None:
+    schema = json.loads(SCHEMA_3_5_0.read_text(encoding="utf-8"))
+    assert "growth_curve" not in schema["properties"]
     Draft202012Validator(schema).validate(logistic_series_doc)
 
 
@@ -2871,7 +2938,7 @@ def _valid_index() -> dict:
         "files": [{"path": "latest.json", "sha256": "ab" * 32}],
         "generated_utc": "2026-11-16T10:00:00Z",
         "run_id": RUN_ID,
-        "schema_version": "3.5.0",
+        "schema_version": "3.6.0",
         "series_sha256": "cd" * 32,
         "smolf_version": "0.5.0",
     }

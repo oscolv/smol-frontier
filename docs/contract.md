@@ -1,4 +1,4 @@
-# Publish contract (`schema_version` 3.5.0)
+# Publish contract (`schema_version` 3.6.0)
 
 What `smolf publish` writes and what a downstream consumer may rely on.
 The JSON Schemas packaged with smolf (`src/smol_frontier/schemas/`:
@@ -194,7 +194,7 @@ or DOUBTFUL), with every per-scene field above at the top level, plus:
 
 | Field | Type | Unit | Null | Meaning |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | — | no | smolf version that wrote the file (`0.10.0` for this release). |
 | `newest_acquisition` | object | — | no | Newest scene of the run of any quality (never an error scene). It may be POOR and newer than the scene above: "a newer scene exists but was unusable". |
 | `newest_acquisition.date` | string `YYYY-MM-DD` | — | no | Its acquisition date. |
@@ -301,7 +301,7 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -348,6 +348,18 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 | `growth_fit.doubling_ci95.high` | number > 0, days | when `r_ci95.low` is | ln 2 / `r_ci95.low`, 2 decimals. |
 | `growth_fit.k_ha` | number ≥ 0, ha | no | Fitted carrying capacity K, 2 decimals. For reference only (see below). |
 | `growth_fit.rmse_ha` | number ≥ 0, ha | no | Root-mean-square error of the fit in hectares, 2 decimals. |
+| `growth_curve` | object | exactly when `growth_fit` is | The main fit of `growth_fit` drawn day by day, with its bootstrap band and the fitted scenes (see below). Since 3.6.0. |
+| `growth_curve.a0_ha` | number ≥ 0, ha | no | Fitted area A0 at `growth_fit.window.start` (t = 0), 2 decimals. |
+| `growth_curve.band_level` | number, const `0.95` | no | Pointwise coverage of the band: the 2.5th and 97.5th percentiles of the replicate curves. |
+| `growth_curve.band_replicates` | integer ≥ 0 | no | Bootstrap replicates whose refit succeeded and make up the band; `0` when every refit failed. |
+| `growth_curve.points` | array of point objects | no | The scenes fitted: the `FULL` scenes in the window, sorted by date, `growth_fit.n` of them. `LOWER_BOUND` and `HIDDEN` scenes are not listed. |
+| `growth_curve.points[].date` | string `YYYY-MM-DD` | no | Scene date. |
+| `growth_curve.points[].ha` | number ≥ 0, ha | no | The scene's `hyacinth_corrected_ha`, 2 decimals. |
+| `growth_curve.curve` | array of day objects | no | One entry per day from `growth_fit.window.start` to `growth_fit.window.end`, both inclusive, sorted by date (171 days for the 2024 window). |
+| `growth_curve.curve[].date` | string `YYYY-MM-DD` | no | Day. |
+| `growth_curve.curve[].ha` | number ≥ 0, ha | no | Fitted area A(t) on that day, 2 decimals. |
+| `growth_curve.curve[].band_low_ha` | number ≥ 0, ha | when no refit succeeded (`band_replicates` 0) | Lower band bound on that day, 2 decimals. |
+| `growth_curve.curve[].band_high_ha` | number ≥ 0, ha | when no refit succeeded (`band_replicates` 0) | Upper band bound on that day, 2 decimals. |
 
 ### `monthly`
 
@@ -451,7 +463,33 @@ block is `null` when fewer than 8 `FULL` scenes fall in the window (a
 series that does not reach 2024), a `FULL` scene in the window has a
 non-positive area, or the fit fails.
 
-Quality flags (degrading/informational) are not part of 3.5.0.
+### `growth_curve`
+
+What a consumer needs to draw the linear panel of the study's growth
+figure without computing a curve: the main fit of `growth_fit`
+evaluated on every day of its window (`curve[].ha`), its 95 %
+residual-bootstrap band (`curve[].band_low_ha`, `curve[].band_high_ha`)
+and the scenes it was fitted to (`points`). `a0_ha` is the fitted
+starting area, the third parameter of the model next to
+`growth_fit.r_per_day` and `growth_fit.k_ha`. The block sits at the top
+level, not inside `growth_fit`, because `growth_fit` is closed
+(`additionalProperties: false`) in the 3.5.0 schema and a 3.5
+validator would reject new keys there.
+
+`growth_curve` is `null` exactly when `growth_fit` is, for the same
+reasons. `points` lists only the fitted `FULL` scenes: the `LOWER_BOUND`
+and `HIDDEN` scenes of the window are left out, as they are from the
+fit. The band comes from `band_replicates` refits of the fit to
+resampled log residuals, drawn with a fixed seed, so a run on the same
+scenes publishes the same band; replicates whose refit fails are
+dropped, and when every refit fails `band_replicates` is `0` and every
+`band_low_ha` and `band_high_ha` is `null` while `ha` stays filled. The
+refits are iterative, so band values may differ in the last digit
+across platforms (CPU, BLAS, SciPy build); `ha`, `a0_ha` and `points`
+do not depend on them. When `smolf analysis logistic` runs on the same
+publish with its default replicate count, its F1 band is this band.
+
+Quality flags (degrading/informational) are not part of 3.6.0.
 
 ## `publish.json`
 
@@ -460,7 +498,7 @@ and never lists itself.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -728,11 +766,22 @@ one of a same-month scene. All of them:
     `smolf export` and `smolf analysis logistic` validate against the
     packaged schemas, so after upgrading, re-run `smolf publish` first (an
     older 3.4.0 publish is refused for the missing `growth_fit`).
+  - `schema_version` 3.6.0 — smolf `v0.17.0` (minor; issue #131):
+    `series.json` carries `growth_curve`, the main fit of `growth_fit`
+    drawn day by day with its bootstrap band and the fitted scenes
+    (`a0_ha`, `band_level`, `band_replicates`, `points`, `curve`), or
+    `null` exactly when `growth_fit` is. A new top-level property, not a
+    key of `growth_fit` (closed in the 3.5.0 schema). Required (nullable)
+    in the 3.6.0 schema, following the ruling of 3.3.0: a 3.5 schema
+    accepts 3.6.0 files and ignores the unknown property. `latest.json`
+    and the `publish.json` schema are unchanged. After upgrading, re-run
+    `smolf publish` before exporting (an older 3.5.0 publish is refused
+    for the missing `growth_curve`).
 - **Breaking (major `schema_version`):** removing or renaming a field,
   changing a type, unit or meaning, adding or removing an enum value
   (enums are closed, so a new value fails an older schema), making a
   required field optional, or adding a required field (exceptions, 3.3.0,
-  3.4.0 and 3.5.0: a new required field that older minor schemas ignore
+  3.4.0, 3.5.0 and 3.6.0: a new required field that older minor schemas ignore
   as an additional property).
 - **Additive (minor `schema_version`):** adding an optional field, or
   changing how a published photo is rendered (stretch, gamma, clipping)

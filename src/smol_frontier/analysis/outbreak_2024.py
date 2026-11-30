@@ -18,6 +18,7 @@ import numpy as np
 from scipy.stats import shapiro
 
 from smol_frontier.analysis.logistic import (
+    BAND_PERCENTILES,
     K_BOUNDS,
     Band,
     Fit,
@@ -245,6 +246,19 @@ def _model_row(name: str, fit: Fit, window: Window, t_cut: float) -> ModelRow:
     )
 
 
+def main_band(
+    window: Window, main: Fit, bootstrap_b: int = BOOTSTRAP_B
+) -> tuple[np.ndarray, Band]:
+    """The F1 band of the main fit: one value per day of the window.
+
+    Returns the day grid (days since WINDOW_START, both ends inclusive) and
+    the residual-bootstrap band on it, drawn with BOOTSTRAP_SEED.
+    """
+    grid = np.arange((WINDOW_END - WINDOW_START).days + 1, dtype=float)
+    band = bootstrap_band(window.t, window.a, main, grid, bootstrap_b, BOOTSTRAP_SEED)
+    return grid, band
+
+
 def _study(scenes: list[dict], bootstrap_b: int) -> Study:
     window = select_window(scenes)
     t, a = window.t, window.a
@@ -297,8 +311,7 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
         "r": (r_values, profile_curve(t, a, main, "r", r_values)),
         "k": (k_values, profile_curve(t, a, main, "k", k_values)),
     }
-    grid = np.arange((WINDOW_END - WINDOW_START).days + 1, dtype=float)
-    band = bootstrap_band(t, a, main, grid, bootstrap_b, BOOTSTRAP_SEED)
+    grid, band = main_band(window, main, bootstrap_b)
 
     return Study(
         window=window,
@@ -368,12 +381,14 @@ def fit_summary(
     }
 
 
-def growth_fit(scenes: list[dict]) -> dict | None:
-    """The ``growth_fit`` block of series.json: main fit, r interval, RMSE.
+def _published_fit(
+    scenes: list[dict],
+) -> tuple[Window, Fit, tuple[float | None, float | None]] | None:
+    """Window, main fit and r interval of the published blocks, or ``None``.
 
     ``None`` when the window has fewer than MIN_SCENES, a FULL scene in it
-    has a non-positive area, or the fit fails. Its values equal the matching
-    fields of ``logistic.json`` when the study runs on the same scenes.
+    has a non-positive area, or the fit fails; ``growth_fit`` and
+    ``growth_curve`` share it so they are null together.
     """
     try:
         window = select_window(scenes)
@@ -381,4 +396,58 @@ def growth_fit(scenes: list[dict]) -> dict | None:
         r_ci = profile_interval(window.t, window.a, main, "r")
     except (AnalysisRefused, FitFailed):
         return None
+    return window, main, r_ci
+
+
+def growth_fit(scenes: list[dict]) -> dict | None:
+    """The ``growth_fit`` block of series.json: main fit, r interval, RMSE.
+
+    ``None`` when ``_published_fit`` is. Its values equal the matching
+    fields of ``logistic.json`` when the study runs on the same scenes.
+    """
+    published = _published_fit(scenes)
+    if published is None:
+        return None
+    window, main, r_ci = published
     return fit_summary(window.t.size, main, r_ci, rmse_ha(main, window.t, window.a))
+
+
+def _ha_or_none(value: float) -> float | None:
+    """Hectares rounded; ``None`` for NaN (a band with no successful refit)."""
+    return None if math.isnan(value) else round_or_none(value, HA_DAYS_DECIMALS)
+
+
+def growth_curve(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> dict | None:
+    """The ``growth_curve`` block of series.json: the main fit drawn day by day.
+
+    The fitted FULL scenes, the fitted curve on every day of the window and
+    its bootstrap band, so a consumer draws F1's linear panel without
+    computing anything. ``None`` exactly when ``growth_fit(scenes)`` is.
+    A band day is ``None`` on both sides when every refit failed.
+    """
+    published = _published_fit(scenes)
+    if published is None:
+        return None
+    window, main, _ = published
+    grid, band = main_band(window, main, bootstrap_b)
+    low, high = BAND_PERCENTILES
+    return {
+        "a0_ha": round_or_none(main.a0, HA_DAYS_DECIMALS),
+        "band_level": round((high - low) / 100.0, 4),
+        "band_replicates": int(bootstrap_b - band.n_failed),
+        "points": [
+            {"date": d.isoformat(), "ha": round_or_none(v, HA_DAYS_DECIMALS)}
+            for d, v in zip(window.dates, window.a, strict=True)
+        ],
+        "curve": [
+            {
+                "date": (WINDOW_START + timedelta(days=int(day))).isoformat(),
+                "ha": round_or_none(ha, HA_DAYS_DECIMALS),
+                "band_low_ha": _ha_or_none(lo),
+                "band_high_ha": _ha_or_none(hi),
+            }
+            for day, ha, lo, hi in zip(
+                grid, main.predict(grid), band.low, band.high, strict=True
+            )
+        ],
+    }

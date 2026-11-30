@@ -16,6 +16,7 @@ __all__ = [
     "COMMITTED_LEVELS_PATH",
     "DATA_DIR_ENV",
     "DataDirError",
+    "analysis_dir",
     "cache_dir",
     "check_data_dir",
     "downloads_dir",
@@ -122,6 +123,14 @@ def viewer_dir() -> Path:
     if root is not None:
         return root / "outputs/viewer"
     return PROJECT_ROOT / "outputs/viewer"
+
+
+def analysis_dir() -> Path:
+    """Default location of the 2024 logistic study's outputs."""
+    root = _data_root()
+    if root is not None:
+        return root / "outputs/analysis/logistic_2024"
+    return PROJECT_ROOT / "outputs/analysis/logistic_2024"
 
 
 def gate_dir() -> Path:

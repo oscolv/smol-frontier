@@ -11,6 +11,8 @@ import numpy as np
 import typer
 
 from smol_frontier import __version__, paths
+from smol_frontier.analysis import outputs as analysis_outputs
+from smol_frontier.analysis.outbreak_2024 import AnalysisRefused
 from smol_frontier.classify import pipeline
 from smol_frontier.classify.geotiff import write_classified_geotiff
 from smol_frontier.classify.masks import cloud_fraction, valid_fraction
@@ -70,6 +72,8 @@ series_app = typer.Typer(help="Resumable hyacinth time series.")
 app.add_typer(series_app, name="series")
 export_app = typer.Typer(help="Downloadable files derived from a finished publish.")
 app.add_typer(export_app, name="export")
+analysis_app = typer.Typer(help="Research analyses of a finished publish.")
+app.add_typer(analysis_app, name="analysis")
 
 
 @app.callback()
@@ -677,6 +681,59 @@ def export_viewer_command(
         typer.echo(f"refused: {_one_line(exc)}", err=True)
         raise typer.Exit(2)
     typer.echo(f"exported: {out_dir}")
+
+
+@analysis_app.command("logistic")
+def analysis_logistic(
+    run: Annotated[
+        str | None,
+        typer.Option("--run", help="Run id the publish must be (default: any)."),
+    ] = None,
+    from_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--from", help="Publish directory to read (default: outputs/publish)."
+        ),
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="Output directory (default: outputs/analysis/logistic_2024).",
+        ),
+    ] = None,
+) -> None:
+    """Fit the logistic growth of the 2024 outbreak from a finished publish.
+
+    Fits A(t) = K / (1 + ((K - A0)/A0) exp(-r t)) to hyacinth_corrected_ha
+    of the FULL scenes from 2024-07-29 to 2025-01-15, and writes
+    logistic.json (r, K, A0, profile intervals, fit quality, forward check,
+    diagnostics), models.csv, robustness.csv, profiles.csv, band.csv
+    (bootstrap band), the figures as PNG and PDF in English and Spanish
+    (*_es), README.txt and SHA256SUMS.
+
+    Verifies the publish like `export series-csv`. Exit codes: 0 written;
+    2 the publish cannot be verified, --run is not its run, or --out is a
+    file, inside the publish directory or holds files the analysis does not
+    own; 3 too few scenes (in the window or around the forward cut) or a
+    non-positive area; 4 a required fit did not converge or sits on a
+    bound; 5 matplotlib missing (uv sync --extra figures). A refusal writes
+    nothing. The output directory is replaced atomically. The same publish
+    on the same platform with the locked environment (uv.lock) gives
+    byte-identical files; on another platform the rounded values are
+    expected to match, but figure bytes and band percentiles may differ.
+    """
+    try:
+        out_dir = analysis_outputs.analyse_publish(
+            from_dir=from_dir, out_dir=out, run_id=run
+        )
+    except PublishRefused as exc:
+        typer.echo(f"refused: {_one_line(exc)}", err=True)
+        raise typer.Exit(2)
+    except AnalysisRefused as exc:
+        typer.echo(f"refused: {_one_line(exc)}", err=True)
+        raise typer.Exit(exc.exit_code)
+    typer.echo(f"analysed: {out_dir}")
 
 
 if __name__ == "__main__":

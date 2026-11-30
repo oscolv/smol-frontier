@@ -542,3 +542,22 @@ per-class hectares, class 5 against `removed_ha`, classes against
 failure refuses (exit 2), and the previous archive is left as it was.
 The out-dir rules are those of `export maps`, with scene folders
 allowed when they hold only the three scene files.
+
+## Research outputs (`smolf analysis logistic`)
+
+`smolf analysis logistic` reads a verified publish, like the exports
+above, and writes the logistic growth study of the 2024 outbreak to
+`outputs/analysis/logistic_2024/` (or
+`$SMOLF_DATA_DIR/outputs/analysis/logistic_2024/`): `logistic.json`, the
+model, robustness, profile and band CSVs, the article figures (PNG and
+PDF; `uv sync --extra figures`) in English and in Spanish
+(`F1_fit_es.png`, `F2_robustness_r_es.png`, `F3_profiles_es.png` and
+their PDFs), `README.txt` and `SHA256SUMS`. The same publish on the
+same platform with the locked environment (`uv.lock`) gives
+byte-identical files; on another platform the rounded values are
+expected to match, but figure bytes and band percentiles may differ.
+The figures of the reference run are committed under
+`docs/figures/logistic_2024/en/` and `es/`. They are
+research outputs outside the contract, with no schema; only the main
+rate is published, as `growth_fit` in `series.json`. Method, files and
+exit codes: `docs/method.md` §12.

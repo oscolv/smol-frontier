@@ -26,6 +26,32 @@ without exposed-bed correction. The fixed 30-scene gate sample
 (`tests/reference/gate_scenes.csv`: `date, item_id, stratum`) was drawn
 from v2026-10-22; all 30 item ids are also in v2026-11-19.
 
+## Logistic growth study (2024 outbreak)
+
+The study (`docs/method.md` §12, `docs/decisions.md` §21) fixes its
+inputs in code; this is where they come from.
+
+- **Window dates** (`analysis/outbreak_2024.py`, `WINDOW_START`,
+  `WINDOW_END`, `FORWARD_CUT`): chosen by the author in issue #123 from
+  this repository's own published series (run `20261119T200232`,
+  `series_sha256` `a4f0473f…a91dad5`), not from prior research. 2024-07-29
+  is the first scene after the 2024 refill (SIH level 2018.20 m, raw and
+  corrected hectares equal); 2025-01-15 is the last scene before the
+  late-January 2025 drop (740.70 → 595.44 ha on 2025-01-25). The 21
+  window rows are committed as `tests/fixtures/logistic_2024_window.csv`.
+- **The 2024-12-11 cross-check** (452.62 ha): the author's PlanetScope
+  estimate for the same day, cited in issue #123. PlanetScope data are
+  not in this repository and are not an input to any fit.
+- **Profile cut-off** (`analysis/logistic.py`, `profile_cutoff()`): the
+  F-based likelihood interval of nonlinear least squares,
+  S(θ) ≤ S(θ̂)·(1 + F(1, n − p)/(n − p)), written as a deviance
+  (Bates & Watts, 1988, *Nonlinear Regression Analysis and Its
+  Applications*, Wiley). The coverage figures (χ²₁ = 3.84 about 0.91 at
+  n = 17, the F cut-off 0.95) come from the author's simulation reported
+  in issue #123; the simulation is not part of this repository.
+- **The preliminary rate** 0.0426 d⁻¹ is the author's estimate in issue
+  #121, compared with the study's interval only.
+
 ## Third-party data
 
 - Sentinel-2 L2A: Copernicus Sentinel data (ESA), via Microsoft Planetary Computer / Earth Search.

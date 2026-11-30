@@ -620,9 +620,10 @@ PDF (the TIFFs are not committed):
 
 - F1, the fit on linear and log axes: FULL scenes filled, non-FULL
   scenes in the plotted range as open triangles ("excluded (doubtful
-  light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`), the main curve with its bootstrap band, the additive and
-  K-fixed curves thin as sensitivity, the window shaded; the legend
-  states r, K, RMSE and n.
+  light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`), the
+  main curve with its bootstrap band, the additive and K-fixed curves
+  thin as sensitivity, the window shaded; the legend states r, K, RMSE
+  and n.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
   every model and robustness case, the main fit highlighted.
 - F3, the profiles of r and K with the cut-off and the interval marked,
@@ -650,8 +651,8 @@ verified like `smolf export series-csv` (exit 2 when it cannot be, when
 (in the window or around the forward cut) or a non-positive area, 4 a
 required fit failed, 5 matplotlib missing; a refusal writes nothing.
 The outputs are research material outside the contract
-(`docs/downloads.md`); only `growth_fit` and `growth_curve` in `series.json` are contract
-(§11).
+(`docs/downloads.md`); only `growth_fit` and `growth_curve` in
+`series.json` are contract (§11).
 
 Sources: `tests/test_logistic.py` (synthetic recovery, noiseless fit,
 profile crossings and open sides, the Jacobian term),

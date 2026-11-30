@@ -355,8 +355,8 @@ enforced in this repo. Anything not implemented yet says **planned**.
   inclusive), with r, K and A0 free and log-normal errors; 95 % intervals
   are profile-likelihood intervals with an F-based cut-off. The method
   is in `docs/method.md` §12; r reaches the contract as `growth_fit`
-  (3.5.0; its curve as `growth_curve`, 3.6.0, §23) and the full study stays outside it. The choices, each fixed in
-  code:
+  (3.5.0; its curve as `growth_curve`, 3.6.0, §23) and the full study
+  stays outside it. The choices, each fixed in code:
   1. **K free.** Fixing K at 866.42 ha uses the episode maximum
      (2024-12-16), read from the same window: data-peeking. 889.34 ha
      comes from a later season (2025-12-21), so it is not this plateau

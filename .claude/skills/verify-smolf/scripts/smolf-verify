@@ -69,6 +69,10 @@ cmd_new() {
   fi
   local run_id; run_id=$(date -u +%Y%m%dT%H%M%SZ)-$$
   local run="$home_dir/$run_id"
+  # A failure past this point (uv sync, no smolf binary) would leave a run
+  # with no env file, which cleanup refuses; undo it on any early exit.
+  new_run=$run new_ok=0
+  trap '[ "$new_ok" = 1 ] || undo_new "$new_run"' EXIT
   mkdir -p "$run/data" "$run/evidence"
   local smolf="$repo/.venv/bin/smolf" code="$repo"
   if [ -n "$ref" ]; then
@@ -90,7 +94,19 @@ cmd_new() {
     echo "SMOLF_CODE='$code'"
     echo "export SMOLF_DATA_DIR"
   } > "$run/env"
+  new_ok=1
   echo "$run"
+}
+
+undo_new() {
+  if [ -d "$1/checkout" ]; then
+    chmod -R u+w "$1/checkout"
+    git -C "$repo" worktree remove --force "$1/checkout" 2>/dev/null ||
+      rm -rf "$1/checkout"
+    git -C "$repo" worktree prune
+  fi
+  rm -rf "$1"
+  echo "smolf-verify: new failed; removed $1" >&2
 }
 
 cmd_doctor() {

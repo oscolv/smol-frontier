@@ -128,7 +128,7 @@ def test_fit_is_frozen():
         fit.r = 0.05  # type: ignore[misc]
 
 
-# --- Task 2: profile intervals, validation, diagnostics, bootstrap ---------
+# --- profile intervals, validation, diagnostics, bootstrap ---------
 
 
 def test_cutoff_for_17_scenes():

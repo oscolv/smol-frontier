@@ -24,6 +24,7 @@ from smol_frontier.analysis.outbreak_2024 import (
     BOOTSTRAP_SEED,
     COLUMN,
     DIP_DATE,
+    ERROR_NAMES,
     FORWARD_CUT,
     HA_DAYS_DECIMALS,
     R_DECIMALS,
@@ -31,7 +32,8 @@ from smol_frontier.analysis.outbreak_2024 import (
     WINDOW_START,
     AnalysisRefused,
     Study,
-    _doubling,
+    fit_summary,
+    round_or_none,
     run_study,
 )
 from smol_frontier.publish.errors import PublishRefused
@@ -74,10 +76,6 @@ STAT_DECIMALS = 4
 # Decimals of A0. WHY: A0 is about 22 ha, so 2 decimals (rel 2e-4) are looser
 # than the 1e-4 relative tolerance of its control value (22.513); 3 keep it.
 A0_DECIMALS = 3
-
-# Error-model names as written. WHY: the same words as growth_fit in
-# series.json ("lognormal"), so the two documents read alike.
-ERROR_NAMES = {"log": "lognormal", "additive": "additive"}
 
 MODEL_COLUMNS = (
     "model",
@@ -151,11 +149,6 @@ _FILE_NOTES = {
 }
 
 
-def _num(value: float | None, decimals: int) -> float | None:
-    """``value`` rounded, ``None`` kept; -0.0 is written as 0.0."""
-    return None if value is None else round(float(value), decimals) + 0.0
-
-
 def _cell(value: float | None, decimals: int) -> str:
     if value is None or math.isnan(value):  # NaN: every bootstrap refit failed
         return ""
@@ -168,50 +161,40 @@ def _csv(header: tuple[str, ...], rows: list[list[str]]) -> bytes:
 
 
 def _interval(ci: tuple[float | None, float | None], decimals: int) -> dict:
-    return {"low": _num(ci[0], decimals), "high": _num(ci[1], decimals)}
+    return {
+        "low": round_or_none(ci[0], decimals),
+        "high": round_or_none(ci[1], decimals),
+    }
 
 
 def _logistic_json(study: Study, series_doc: dict, series_json_sha256: str) -> bytes:
     main, forward = study.main, study.forward
-    r_low, r_high = study.r_ci
     document = {
+        **fit_summary(study.window.t.size, main, study.r_ci, study.rmse),
         "run_id": series_doc["run_id"],
         "series_sha256": series_doc["series_sha256"],
         "series_json_sha256": series_json_sha256,
         "smolf_version": __version__,
-        "column": COLUMN,
-        "window": {"start": WINDOW_START.isoformat(), "end": WINDOW_END.isoformat()},
         "t0": WINDOW_START.isoformat(),
-        "n": int(study.window.t.size),
-        "error_model": ERROR_NAMES[main.error],
-        "r_per_day": _num(main.r, R_DECIMALS),
-        "r_ci95": _interval(study.r_ci, R_DECIMALS),
-        "doubling_days": _num(_doubling(main.r), HA_DAYS_DECIMALS),
-        "doubling_ci95": {
-            "low": _num(_doubling(r_high), HA_DAYS_DECIMALS),
-            "high": _num(_doubling(r_low), HA_DAYS_DECIMALS),
-        },
-        "k_ha": _num(main.k, HA_DAYS_DECIMALS),
         "k_ci95": _interval(study.k_ci, HA_DAYS_DECIMALS),
-        "a0_ha": _num(main.a0, A0_DECIMALS),
-        "rmse_ha": _num(study.rmse, HA_DAYS_DECIMALS),
-        "r_squared": _num(study.r2, STAT_DECIMALS),
-        "loo_rmse_ha": _num(study.loo, HA_DAYS_DECIMALS),
-        "aicc": _num(study.models[0].aicc, AICC_DECIMALS),
-        "profile_cutoff": _num(
+        "a0_ha": round_or_none(main.a0, A0_DECIMALS),
+        "r_squared": round_or_none(study.r2, STAT_DECIMALS),
+        "loo_rmse_ha": round_or_none(study.loo, HA_DAYS_DECIMALS),
+        "aicc": round_or_none(study.models[0].aicc, AICC_DECIMALS),
+        "profile_cutoff": round_or_none(
             profile_cutoff(study.window.t.size, main.n_free), AICC_DECIMALS
         ),
         "forward": {
             "cut": FORWARD_CUT.isoformat(),
             "n": forward.n,
-            "bias_ha": _num(forward.bias, HA_DAYS_DECIMALS),
-            "bias_se_ha": _num(forward.bias_se, HA_DAYS_DECIMALS),
-            "rmse_ha": _num(forward.rmse, HA_DAYS_DECIMALS),
+            "bias_ha": round_or_none(forward.bias, HA_DAYS_DECIMALS),
+            "bias_se_ha": round_or_none(forward.bias_se, HA_DAYS_DECIMALS),
+            "rmse_ha": round_or_none(forward.rmse, HA_DAYS_DECIMALS),
         },
         "diagnostics": {
-            "durbin_watson": _num(study.durbin_watson, STAT_DECIMALS),
-            "shapiro_p": _num(study.shapiro_p, STAT_DECIMALS),
-            f"shapiro_p_without_{DIP_DATE.isoformat().replace('-', '_')}": _num(
+            "durbin_watson": round_or_none(study.durbin_watson, STAT_DECIMALS),
+            "shapiro_p": round_or_none(study.shapiro_p, STAT_DECIMALS),
+            f"shapiro_p_without_{DIP_DATE.isoformat().replace('-', '_')}": round_or_none(
                 study.shapiro_p_without_dip, STAT_DECIMALS
             ),
         },

@@ -18,6 +18,7 @@ import numpy as np
 from scipy.stats import shapiro
 
 from smol_frontier.analysis.logistic import (
+    K_BOUNDS,
     Band,
     Fit,
     FitFailed,
@@ -37,17 +38,20 @@ from smol_frontier.analysis.logistic import (
 
 # Window start. WHY: 2024-07-29 is the first scene after the reservoir
 # filled at the start of the 2024 rainy season; before it the basin is
-# largely exposed bed and the hyacinth count is not a growth stage. t = 0 here.
+# largely exposed bed and the hyacinth count is not a growth stage. t = 0 here
+# (see docs/provenance.md).
 WINDOW_START = date(2024, 7, 29)
 
 # Window end, inclusive. WHY: 2025-01-15 is the last scene of the first
 # plateau, before the late-January 2025 drop. It closes the first growth
-# cycle; the drop is not modelled as an intervention, the window just ends.
+# cycle; the drop is not modelled as an intervention, the window just ends
+# (see docs/provenance.md).
 WINDOW_END = date(2025, 1, 15)
 
 # Forward-validation cut, inclusive. WHY: fitting to 2024-11-21 leaves the 8
 # plateau scenes after it to predict, testing whether the rise alone foresees
-# the ceiling (issue #123's forward bias and RMSE, n = 8).
+# the ceiling (issue #123's forward bias and RMSE, n = 8; see
+# docs/provenance.md).
 FORWARD_CUT = date(2024, 11, 21)
 
 # The public figure. WHY: the study models what the site publishes; in the
@@ -94,22 +98,28 @@ K_FIXED = {"k_fixed_866_42": 866.42, "k_fixed_889_34": 889.34}
 # The one-day dip. WHY: 2024-12-11 (428.97 ha, FULL, valid_frac 0.9988) stays
 # in the main fit because PlanetScope independently confirms it on the same
 # day (452.62 ha); dropping it is a robustness case only, and it alone makes
-# the log residuals non-normal (Shapiro-Wilk p 0.041 with it, 0.623 without).
+# the log residuals non-normal (Shapiro-Wilk p 0.041 with it, 0.623 without;
+# see docs/provenance.md).
 DIP_DATE = date(2024, 12, 11)
 
 # Profile curve ranges, relative to the estimate, and their resolution.
 # WHY: they span both 95 % bounds of the 2024 fit (r -17/+22 %, K -15/+23 %)
-# with margin for F3; K is capped at the K bound.
+# with margin for F3.
 PROFILE_POINTS = 81
 PROFILE_R_RANGE = (0.6, 1.5)
 PROFILE_K_RANGE = (0.75, 1.5)
-PROFILE_K_CAP = 3000.0
+# K is capped at the K bound.
+PROFILE_K_CAP = K_BOUNDS[1]
 
 # Rounding of the growth_fit block. WHY: r to 6 decimals is far below its
 # 1e-4 relative tolerance; hectares and days to 2 decimals as everywhere in
 # the contract.
 R_DECIMALS = 6
 HA_DAYS_DECIMALS = 2
+
+# Error-model names as written. WHY: one word per error model, the same in
+# growth_fit (series.json) and logistic.json, so the two documents read alike.
+ERROR_NAMES = {"log": "lognormal", "additive": "additive"}
 
 
 class AnalysisRefused(Exception):
@@ -164,7 +174,6 @@ class Study:
     robustness: list[RobustRow]
     profiles: dict[str, tuple[np.ndarray, np.ndarray]]
     band: tuple[np.ndarray, Band]
-    raw_fit: Fit
     bootstrap_b: int  # replicates drawn for the band (seed BOOTSTRAP_SEED)
 
 
@@ -280,9 +289,6 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
     grid = np.arange((WINDOW_END - WINDOW_START).days + 1, dtype=float)
     band = bootstrap_band(t, a, main, grid, bootstrap_b, BOOTSTRAP_SEED)
 
-    raw = select_window(scenes, column="hyacinth_raw_ha")
-    raw_fit = fit_logistic(raw.t, raw.a, error="log")
-
     return Study(
         window=window,
         main=main,
@@ -299,7 +305,6 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
         robustness=robustness,
         profiles=profiles,
         band=(grid, band),
-        raw_fit=raw_fit,
         bootstrap_b=bootstrap_b,
     )
 
@@ -317,42 +322,54 @@ def run_study(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> Study:
         raise AnalysisRefused(str(exc), exit_code=4) from exc
 
 
-def _round(value: float | None, decimals: int) -> float | None:
-    return None if value is None else round(value, decimals)
+def round_or_none(value: float | None, decimals: int) -> float | None:
+    """``value`` rounded, ``None`` kept; -0.0 is written as 0.0."""
+    return None if value is None else round(float(value), decimals) + 0.0
 
 
-def _doubling(r: float | None) -> float | None:
+def doubling_days(r: float | None) -> float | None:
+    """Doubling time ln 2 / r in days; ``None`` for an open bound."""
     return None if r is None else math.log(2.0) / r
+
+
+def fit_summary(
+    n: int, main: Fit, r_ci: tuple[float | None, float | None], rmse: float
+) -> dict:
+    """The fields shared by ``growth_fit`` and ``logistic.json``, rounded."""
+    r_low, r_high = r_ci
+    return {
+        "column": COLUMN,
+        "error_model": ERROR_NAMES[main.error],
+        "window": {"start": WINDOW_START.isoformat(), "end": WINDOW_END.isoformat()},
+        "n": int(n),
+        "r_per_day": round_or_none(main.r, R_DECIMALS),
+        "r_ci95": {
+            "low": round_or_none(r_low, R_DECIMALS),
+            "high": round_or_none(r_high, R_DECIMALS),
+        },
+        "doubling_days": round_or_none(doubling_days(main.r), HA_DAYS_DECIMALS),
+        "doubling_ci95": {
+            "low": round_or_none(doubling_days(r_high), HA_DAYS_DECIMALS),
+            "high": round_or_none(doubling_days(r_low), HA_DAYS_DECIMALS),
+        },
+        "k_ha": round_or_none(main.k, HA_DAYS_DECIMALS),
+        "rmse_ha": round_or_none(rmse, HA_DAYS_DECIMALS),
+    }
 
 
 def growth_fit(scenes: list[dict]) -> dict | None:
     """The ``growth_fit`` block of series.json: main fit, r interval, RMSE.
 
-    ``None`` when the window has fewer than MIN_SCENES or the fit fails.
-    Values equal those of ``run_study``.
+    ``None`` when the window has fewer than MIN_SCENES, a FULL scene in it
+    has a non-positive area, or the fit fails. Its values equal the matching
+    fields of ``logistic.json`` when the study runs on the same scenes.
     """
     try:
         window = select_window(scenes)
         main = fit_logistic(window.t, window.a, error="log")
-        r_low, r_high = profile_interval(window.t, window.a, main, "r")
+        r_ci = profile_interval(window.t, window.a, main, "r")
     except (AnalysisRefused, FitFailed):
         return None
-    return {
-        "column": COLUMN,
-        "error_model": "lognormal",
-        "window": {"start": WINDOW_START.isoformat(), "end": WINDOW_END.isoformat()},
-        "t0": WINDOW_START.isoformat(),
-        "n": int(window.t.size),
-        "r_per_day": round(main.r, R_DECIMALS),
-        "r_ci95": {
-            "low": _round(r_low, R_DECIMALS),
-            "high": _round(r_high, R_DECIMALS),
-        },
-        "doubling_days": round(math.log(2.0) / main.r, HA_DAYS_DECIMALS),
-        "doubling_ci95": {
-            "low": _round(_doubling(r_high), HA_DAYS_DECIMALS),
-            "high": _round(_doubling(r_low), HA_DAYS_DECIMALS),
-        },
-        "k_ha": round(main.k, HA_DAYS_DECIMALS),
-        "rmse_ha": round(rmse_ha(main, window.t, window.a), HA_DAYS_DECIMALS),
-    }
+    summary = fit_summary(window.t.size, main, r_ci, rmse_ha(main, window.t, window.a))
+    # The contract still carries t0 until the schema drops it.
+    return {**summary, "t0": WINDOW_START.isoformat()}

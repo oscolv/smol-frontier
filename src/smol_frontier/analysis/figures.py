@@ -147,7 +147,7 @@ def _f1(study: Study):
             days, band.low, band.high, color=BAND, lw=0, label="95 % bootstrap band"
         )
         for row, colour, style in zip(
-            sensitivity, SENSITIVITY, SENSITIVITY_STYLES, strict=False
+            sensitivity, SENSITIVITY, SENSITIVITY_STYLES, strict=True
         ):
             ax.plot(
                 days,
@@ -272,7 +272,7 @@ def _f3(study: Study):
         ax.axvline(estimate, color=MAIN, lw=0.6, ls=":")
         if key == "k":
             for (name, k), colour, style in zip(
-                K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=False
+                K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=True
             ):
                 ax.axvline(k, color=colour, lw=0.9, ls=style, label=ROW_LABELS[name])
                 ax.plot(k, np.interp(k, values, deviance), "o", color=colour, ms=3.5)
@@ -292,7 +292,6 @@ def render_figures(study: Study) -> dict[str, bytes]:
     """
     import matplotlib
 
-    matplotlib.use("Agg")
     builders = {"F1_fit": _f1, "F2_robustness_r": _f2, "F3_profiles": _f3}
     files: dict[str, bytes] = {}
     with matplotlib.rc_context():

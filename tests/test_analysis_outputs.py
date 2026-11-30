@@ -20,7 +20,11 @@ from smol_frontier.analysis.figures import (
     render_figures,
 )
 from smol_frontier.analysis.logistic import profile_cutoff
-from smol_frontier.analysis.outbreak_2024 import BOOTSTRAP_SEED, run_study
+from smol_frontier.analysis.outbreak_2024 import (
+    BOOTSTRAP_SEED,
+    growth_fit,
+    run_study,
+)
 from smol_frontier.analysis.outputs import ANALYSIS_FILES, study_files
 
 SHA = "f" * 64
@@ -270,3 +274,22 @@ def test_nan_profile_point_is_an_empty_cell_and_renders(small_study, doc):
     assert k_rows[0]["deviance"] == ""
     assert k_rows[1]["deviance"] != ""
     assert ANALYSIS_FILES <= set(files)
+
+
+def test_growth_fit_equals_logistic_json(logistic_scenes, files):
+    block = growth_fit(logistic_scenes)
+    logistic_json = json.loads(files["logistic.json"])
+    assert {key: logistic_json[key] for key in block} == block
+    assert "t0" in logistic_json
+
+
+def test_render_figures_keeps_the_host_backend(small_study):
+    import matplotlib
+
+    before = matplotlib.get_backend()
+    try:
+        matplotlib.use("svg")
+        render_figures(small_study)
+        assert matplotlib.get_backend() == "svg"
+    finally:
+        matplotlib.use(before)

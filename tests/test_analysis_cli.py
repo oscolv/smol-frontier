@@ -47,7 +47,7 @@ _FIXTURE_FIELDS = (
 def build_publish(pub: Path, scenes: list[dict], levels: Path) -> Path:
     """A minimal verified publish whose series.json scenes are ``scenes``.
 
-    WHY one builder: the publish schema moves (growth_fit, Task 6); every
+    WHY one builder: the publish schema moves (growth_fit); every
     test here builds its publish through this function.
     """
     pub.mkdir(parents=True)

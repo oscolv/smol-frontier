@@ -13,7 +13,7 @@ from datetime import date
 
 import pytest
 
-from smol_frontier.analysis.logistic import aicc
+from smol_frontier.analysis.logistic import aicc, fit_logistic
 from smol_frontier.analysis.outbreak_2024 import (
     AnalysisRefused,
     growth_fit,
@@ -131,9 +131,15 @@ def test_profiles_and_band(study):
     assert (band.low <= band.high).all()
 
 
-def test_raw_column_barely_moves(study):
-    assert study.raw_fit.r == pytest.approx(0.04408, rel=1e-4)
-    assert study.raw_fit.k == pytest.approx(767.6, rel=1e-4)
+def test_raw_column_barely_moves(scenes):
+    w = select_window(scenes, column="hyacinth_raw_ha")
+    fit = fit_logistic(w.t, w.a, error="log")
+    assert fit.r == pytest.approx(0.04408, rel=1e-4)
+    assert fit.k == pytest.approx(767.6, rel=1e-4)
+
+
+def test_study_has_no_raw_fit(study):
+    assert not hasattr(study, "raw_fit")
 
 
 def test_fewer_than_8_scenes_refuses_with_exit_3(scenes):

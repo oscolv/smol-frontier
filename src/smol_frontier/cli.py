@@ -11,6 +11,8 @@ import numpy as np
 import typer
 
 from smol_frontier import __version__, paths
+from smol_frontier.analysis import outputs as analysis_outputs
+from smol_frontier.analysis.outbreak_2024 import AnalysisRefused
 from smol_frontier.classify import pipeline
 from smol_frontier.classify.geotiff import write_classified_geotiff
 from smol_frontier.classify.masks import cloud_fraction, valid_fraction
@@ -717,12 +719,10 @@ def analysis_logistic(
     figures). A refusal writes nothing. The output directory is replaced
     atomically and the same publish gives byte-identical files.
     """
-    # WHY lazy: scipy and the study load only for this command.
-    from smol_frontier.analysis import outputs
-    from smol_frontier.analysis.outbreak_2024 import AnalysisRefused
-
     try:
-        out_dir = outputs.analyse_publish(from_dir=from_dir, out_dir=out, run_id=run)
+        out_dir = analysis_outputs.analyse_publish(
+            from_dir=from_dir, out_dir=out, run_id=run
+        )
     except PublishRefused as exc:
         typer.echo(f"refused: {_one_line(exc)}", err=True)
         raise typer.Exit(2)

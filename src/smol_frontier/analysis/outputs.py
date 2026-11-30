@@ -58,6 +58,9 @@ ANALYSIS_FILES = frozenset(
 # digits, so 4.
 AICC_DECIMALS = 3
 STAT_DECIMALS = 4
+# Decimals of A0. WHY: A0 is about 22 ha, so 2 decimals (rel 2e-4) are looser
+# than the 1e-4 relative tolerance of its control value (22.513); 3 keep it.
+A0_DECIMALS = 3
 
 # Error-model names as written. WHY: the same words as growth_fit in
 # series.json ("lognormal"), so the two documents read alike.
@@ -177,7 +180,7 @@ def _logistic_json(study: Study, series_doc: dict, series_json_sha256: str) -> b
         },
         "k_ha": _num(main.k, HA_DAYS_DECIMALS),
         "k_ci95": _interval(study.k_ci, HA_DAYS_DECIMALS),
-        "a0_ha": _num(main.a0, HA_DAYS_DECIMALS),
+        "a0_ha": _num(main.a0, A0_DECIMALS),
         "rmse_ha": _num(study.rmse, HA_DAYS_DECIMALS),
         "r_squared": _num(study.r2, STAT_DECIMALS),
         "loo_rmse_ha": _num(study.loo, HA_DAYS_DECIMALS),
@@ -214,7 +217,7 @@ def _estimates(fit: Fit, r_ci: tuple[float | None, float | None]) -> list[str]:
         _cell(r_ci[0], R_DECIMALS),
         _cell(r_ci[1], R_DECIMALS),
         _cell(fit.k, HA_DAYS_DECIMALS),
-        _cell(fit.a0, HA_DAYS_DECIMALS),
+        _cell(fit.a0, A0_DECIMALS),
     ]
 
 

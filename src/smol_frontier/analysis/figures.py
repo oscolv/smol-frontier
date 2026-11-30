@@ -14,9 +14,11 @@ from datetime import timedelta
 
 import numpy as np
 
-from smol_frontier.analysis.logistic import profile_cutoff
+from smol_frontier.analysis.logistic import Fit, profile_cutoff
 from smol_frontier.analysis.outbreak_2024 import (
+    DIP_DATE,
     K_FIXED,
+    ROBUST_F_SCALE,
     WINDOW_END,
     WINDOW_START,
     Study,
@@ -29,10 +31,12 @@ FIGURES = ("F1_fit", "F2_robustness_r", "F3_profiles")
 DPI = 300
 
 # Figure sizes in inches. WHY: 6.85 in (174 mm) is a full-width two-column
-# journal figure; F2 has one row per model and fits a 4.5 in column.
-F1_SIZE = (6.85, 2.9)
-F2_SIZE = (4.5, 3.0)
-F3_SIZE = (6.85, 2.6)
+# journal figure. F1 and F3 carry their legends below the panels, so the
+# panels keep the full width. F2 has one row per model with readable labels
+# and needs the full width too.
+F1_SIZE = (6.85, 4.2)
+F2_SIZE = (6.85, 3.0)
+F3_SIZE = (6.85, 3.6)
 
 # rc settings applied on top of matplotlib's built-in defaults. WHY: the
 # built-in defaults (not the user's matplotlibrc) and DejaVu Sans, which ships
@@ -73,9 +77,35 @@ F1_MARGIN_DAYS = 8
 
 # Label of the scenes drawn but not fitted (issue #123, F1).
 EXCLUDED_LABEL = "lower bound, not fitted"
-# Suffix of robustness rows in F2. WHY: their r interval profiles a robust
-# objective (or a reduced sample), not a likelihood, so it is approximate.
+# Suffix of F2 rows fitted with a robust loss. WHY: their r interval profiles
+# the robust objective, not a likelihood, so its coverage is approximate; a
+# least-squares fit (even on fewer scenes) has an exact profile interval.
 APPROX_SUFFIX = " (approx. CI)"
+
+# Why each K-fixed value was chosen, in K_FIXED order (see outbreak_2024).
+_K_FIXED_REASONS = ("episode maximum", "later season")
+
+# Readable labels of the study's model and robustness rows, keyed by their
+# ids (the CSVs keep the ids). WHY: article figures are read by people who
+# never see the ids; every number comes from the study's constants.
+ROW_LABELS = {
+    "k_free_log": "K free, log error (main)",
+    "k_free_additive": "K free, additive error",
+    **{
+        name: f"K fixed at {k:.2f} ha ({reason})"
+        for (name, k), reason in zip(K_FIXED.items(), _K_FIXED_REASONS, strict=True)
+    },
+    "huber_0_15": f"Huber loss, f_scale {ROBUST_F_SCALE:g}",
+    "cauchy_0_15": f"Cauchy loss, f_scale {ROBUST_F_SCALE:g}",
+    f"without_{DIP_DATE.isoformat().replace('-', '_')}": (
+        f"Without {DIP_DATE.isoformat()}"
+    ),
+}
+
+
+def is_approximate(fit: Fit) -> bool:
+    """Whether ``fit``'s profile interval is approximate (a robust loss)."""
+    return fit.loss != "linear"
 
 
 def _figure(size: tuple[float, float], **kwargs):
@@ -104,7 +134,8 @@ def _f1(study: Study):
     days = _dates(grid)
     main = study.main
     fit_label = (
-        f"logistic fit: r = {main.r:.4f} /day, K = {main.k:.0f} ha,\n"
+        f"{ROW_LABELS[study.models[0].name]}:\n"
+        f"r = {main.r:.4f} /day, K = {main.k:.0f} ha,\n"
         f"RMSE = {study.rmse:.1f} ha, n = {study.window.t.size}"
     )
     sensitivity = study.models[1:]
@@ -124,7 +155,7 @@ def _f1(study: Study):
                 color=colour,
                 ls=style,
                 lw=0.8,
-                label=f"{row.name} (r = {row.fit.r:.4f})",
+                label=f"{ROW_LABELS[row.name]}, r = {row.fit.r:.4f}",
             )
         ax.plot(days, main.predict(grid), color=MAIN, lw=1.6, label=fit_label)
         ax.plot(
@@ -156,7 +187,7 @@ def _f1(study: Study):
         ax.set_ylabel(f"hyacinth area (ha, {scale} scale)")
     axes[0].set_ylim(bottom=0)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside right center", fontsize=6.5)
+    fig.legend(handles, labels, loc="outside lower center", ncols=2, fontsize=6.5)
     return fig
 
 
@@ -168,8 +199,15 @@ def _interval_text(low: float | None, high: float | None, fmt: str) -> str:
 
 
 def _f2(study: Study):
-    rows = [(m.name, m.fit.r, m.r_ci, False) for m in study.models]
-    rows += [(r.name + APPROX_SUFFIX, r.fit.r, r.r_ci, True) for r in study.robustness]
+    rows = [
+        (
+            ROW_LABELS[row.name] + (APPROX_SUFFIX if is_approximate(row.fit) else ""),
+            row.fit.r,
+            row.r_ci,
+            is_approximate(row.fit),
+        )
+        for row in [*study.models, *study.robustness]
+    ]
     fig = _figure(F2_SIZE)
     ax = fig.subplots()
     points = [r for _, r, _, _ in rows]
@@ -236,21 +274,14 @@ def _f3(study: Study):
             for (name, k), colour, style in zip(
                 K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=False
             ):
-                ax.axvline(k, color=colour, lw=0.9, ls=style, label=name)
+                ax.axvline(k, color=colour, lw=0.9, ls=style, label=ROW_LABELS[name])
                 ax.plot(k, np.interp(k, values, deviance), "o", color=colour, ms=3.5)
         ax.set_xlabel(xlabel)
         ax.set_ylabel("deviance  n ln(S / S_min)")
         ax.set_ylim(bottom=0)
-        # WHY an opaque frame: the legend sits over the shaded interval, which
-        # would hide the interval's own legend patch.
-        ax.legend(
-            loc="upper center",
-            fontsize=6.5,
-            frameon=True,
-            framealpha=1.0,
-            facecolor="white",
-            edgecolor="none",
-        )
+        # WHY below the axes: inside, the legend hides the curve's high ends
+        # and sits on the shaded interval, which hides that patch.
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=6.5)
     return fig
 
 

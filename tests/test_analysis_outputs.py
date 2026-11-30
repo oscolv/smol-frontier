@@ -12,7 +12,13 @@ from dataclasses import replace
 import pytest
 
 from smol_frontier import __version__
-from smol_frontier.analysis.figures import FIGURES, render_figures
+from smol_frontier.analysis.figures import (
+    APPROX_SUFFIX,
+    FIGURES,
+    ROW_LABELS,
+    is_approximate,
+    render_figures,
+)
 from smol_frontier.analysis.logistic import profile_cutoff
 from smol_frontier.analysis.outbreak_2024 import BOOTSTRAP_SEED, run_study
 from smol_frontier.analysis.outputs import ANALYSIS_FILES, study_files
@@ -71,6 +77,8 @@ def test_logistic_json_reads_the_study(small_study, files):
     assert doc["r_ci95"]["low"] == pytest.approx(0.03641, abs=3e-4)
     assert doc["doubling_days"] == pytest.approx(15.71, abs=0.005)
     assert doc["k_ha"] == pytest.approx(766.48, abs=0.005)
+    assert doc["a0_ha"] == pytest.approx(22.513, rel=1e-4)
+    assert doc["a0_ha"] == round(small_study.main.a0, 3)
     assert doc["aicc"] == round(small_study.models[0].aicc, 3)
     assert doc["profile_cutoff"] == round(profile_cutoff(17, 3), 3) == 4.83
     assert doc["r_squared"] == round(small_study.r2, 4)
@@ -187,6 +195,34 @@ def test_readme_gives_provenance_and_rerun(files):
         assert needle in text
     for name in ANALYSIS_FILES - {"README.txt"}:
         assert name in text
+
+
+def test_csv_a0_has_three_decimals(files):
+    for name in ("models.csv", "robustness.csv"):
+        for row in _csv(files[name]):
+            assert len(row["a0_ha"].split(".")[1]) == 3
+
+
+def test_every_row_has_a_readable_label(small_study):
+    names = [m.name for m in small_study.models]
+    names += [r.name for r in small_study.robustness]
+    assert set(names) == set(ROW_LABELS)
+    assert ROW_LABELS["k_fixed_866_42"] == "K fixed at 866.42 ha (episode maximum)"
+    assert ROW_LABELS["k_fixed_889_34"] == "K fixed at 889.34 ha (later season)"
+    assert ROW_LABELS["huber_0_15"] == "Huber loss, f_scale 0.15"
+    assert ROW_LABELS["without_2024_12_11"] == "Without 2024-12-11"
+    assert all("_" not in label.replace("f_scale", "") for label in ROW_LABELS.values())
+
+
+def test_only_robust_losses_have_approximate_intervals(small_study):
+    approx = {r.name: is_approximate(r.fit) for r in small_study.robustness}
+    assert approx == {
+        "huber_0_15": True,
+        "cauchy_0_15": True,
+        "without_2024_12_11": False,
+    }
+    assert not any(is_approximate(m.fit) for m in small_study.models)
+    assert APPROX_SUFFIX == " (approx. CI)"
 
 
 def test_figures_are_written_and_readable(small_study):

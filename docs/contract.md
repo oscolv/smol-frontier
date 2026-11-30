@@ -417,12 +417,13 @@ How fast the 2024 hyacinth outbreak grew, as one rate a consumer can
 quote: the logistic model A(t) = K / (1 + ((K − A0)/A0)·exp(−r t))
 fitted to `hyacinth_corrected_ha` of the `FULL` scenes dated from
 `window.start` to `window.end` (both inclusive; t in days from
-`window.start`), with multiplicative (`lognormal`) errors. `LOWER_BOUND` and `HIDDEN`
-scenes are left out (cloud makes them undercount the mat). The window
-is fixed in code: it starts at the first scene after the reservoir
-refilled in the 2024 rainy season and ends at the last scene of the
-first plateau, before the late-January 2025 drop, so a later run with
-the same scenes in it publishes the same block. The
+`window.start`), with multiplicative (`lognormal`) errors.
+`LOWER_BOUND` and `HIDDEN` scenes are left out (cloud makes them
+undercount the mat). The window is fixed in code: it starts at the
+first scene after the reservoir refilled in the 2024 rainy season and
+ends at the last scene of the first plateau, before the late-January
+2025 drop, so a later run with the same scenes in it publishes the
+same block. The
 method, its diagnostics and the alternatives it was compared with are in
 `docs/method.md`.
 

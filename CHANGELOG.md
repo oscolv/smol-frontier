@@ -24,8 +24,9 @@ rules in `docs/decisions.md`.
   platform the rounded values are expected to match, but figure bytes
   and band percentiles may differ (`logistic.json` records the
   environment). The figures of the reference run are committed under
-  `docs/figures/logistic_2024/en/` and `es/`. The figures need the optional `figures` extra (`uv sync --extra figures`);
-  without it the command exits 5. Method in `docs/method.md` §12,
+  `docs/figures/logistic_2024/en/` and `es/`. The figures need the
+  optional `figures` extra (`uv sync --extra figures`); without it the
+  command exits 5. Method in `docs/method.md` §12,
   decisions in `docs/decisions.md` §21.
 - Contract 3.5.0: `series.json` gains `growth_fit`, required and
   nullable: the logistic growth rate r of the 2024 outbreak with its

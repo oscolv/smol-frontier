@@ -316,8 +316,9 @@ enforced in this repo. Anything not implemented yet says **planned**.
   trace to two files, and scripts would work on only one of them. The
   es-MX locale uses a decimal point, so the CSV dialect needs no
   Spanish variant. Spanish prevails because the data describe a
-  Mexican reservoir for a mostly local audience. This is the one
-  exception to the English-only rule (AGENTS.md, Language).
+  Mexican reservoir for a mostly local audience. This was the first
+  exception to the English-only rule (AGENTS.md, Language); §22
+  extends it to the logistic-study figures.
 - **Where in this repo:** `publish/export.py` (`README_EN`, `README_ES`,
   `COLUMN_DICTIONARY_ES`, `_readme()`), `docs/downloads.md`,
   `tests/test_export.py`.

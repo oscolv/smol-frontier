@@ -10,7 +10,7 @@
   download bundle, confined to the marked block in `publish/export.py`
   (`docs/decisions.md` 19), and the Spanish labels of the logistic-study
   figures, confined to the marked block in `analysis/figures.py`
-  (`docs/decisions.md` 22). Their CSV column names and codes stay
+  (`docs/decisions.md` 22). CSV column names, JSON keys and codes stay
   English.
 
 ## Layout and toolchain

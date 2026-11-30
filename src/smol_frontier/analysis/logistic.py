@@ -47,7 +47,8 @@ ON_BOUND_RTOL = 1e-6
 
 # Profile-likelihood confidence level. WHY: the study reports 95 % intervals;
 # the cut-off n ln(1 + F_0.95(1, n - p) / (n - p)) is the small-sample
-# (F-based) version of the chi-square cut-off, 4.830 at n = 17, p = 3.
+# (F-based) version of the chi-square cut-off, 4.830 at n = 17, p = 3
+# (see docs/provenance.md).
 PROFILE_LEVEL = 0.95
 
 # Bracketing step of the profile search, multiplicative from the estimate.

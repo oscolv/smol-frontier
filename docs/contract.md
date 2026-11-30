@@ -717,7 +717,7 @@ one of a same-month scene. All of them:
     upgrading, re-run `smolf publish` before exporting (an older 3.3.0
     publish is refused for the missing `stage_area_curve` and
     `exposed_bed_example`).
-  - `schema_version` 3.5.0 — the next smolf release (minor; issue #121,
+  - `schema_version` 3.5.0 — smolf `v0.16.0` (minor; issue #121,
     issue #123): `series.json` carries `growth_fit`, the logistic growth
     rate of the 2024 outbreak (`column`, `error_model`, `window`, `n`,
     `r_per_day`, `r_ci95`, `doubling_days`, `doubling_ci95`, `k_ha`,

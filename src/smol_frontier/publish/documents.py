@@ -12,6 +12,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.polygon import orient
 
 from smol_frontier import __version__, aoi, paths, series
+from smol_frontier.analysis.outbreak_2024 import growth_fit
 from smol_frontier.config import settings
 from smol_frontier.hydro import levels
 from smol_frontier.publish.aggregates import (
@@ -58,7 +59,11 @@ from smol_frontier.publish.truecolour import (
 #   3.4.0: series.json carries stage_area_curve, the committed A(h) grid in
 #   hectares with its bootstrap band and the official anchors (issue #86,
 #   spec #85). Required in the 3.4.0 schema; a 3.3 schema ignores it.
-SCHEMA_VERSION = "3.4.0"
+#   3.5.0: series.json carries growth_fit, the logistic growth rate r of the
+#   2024 outbreak with its 95 % profile interval (issue #121, #123), or null
+#   without that window. Required in the 3.5.0 schema; a 3.4 schema ignores
+#   it.
+SCHEMA_VERSION = "3.5.0"
 
 # WHY: contract decimals follow series.csv — hectares, percentages and water
 #   levels to 2 decimals, fractions to 4.
@@ -460,4 +465,5 @@ def series_document(
         "monthly": monthly_medians(scenes),
         "stage_area_curve": stage_area_curve(committed),
         "exposed_bed_example": _exposed_bed_example(records),
+        "growth_fit": growth_fit(scenes),
     }

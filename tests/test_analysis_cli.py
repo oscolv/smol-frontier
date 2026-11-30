@@ -14,7 +14,14 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_export import RUN_ID, _latest_doc, _manifest, _records, _write_index
+from test_export import (
+    RUN_ID,
+    _latest_doc,
+    _manifest,
+    _records,
+    _rewrite,
+    _write_index,
+)
 from typer.testing import CliRunner
 
 from smol_frontier import paths, publish
@@ -55,6 +62,7 @@ def build_publish(pub: Path, scenes: list[dict], levels: Path) -> Path:
         entry.update({key: scene[key] for key in _FIXTURE_FIELDS})
         entry["item_id"] = f"S2A_14QMH_{scene['date'].replace('-', '')}_0_L2A"
         series_doc["scenes"].append(entry)
+    series_doc["growth_fit"] = outbreak_2024.growth_fit(series_doc["scenes"])
     publish.validate("series", series_doc)
     for name, document in (
         ("series.json", series_doc),
@@ -161,6 +169,20 @@ def test_unverifiable_publish_exits_2(publish_dir: Path, tmp_path: Path) -> None
     result = _run(publish_dir, out)
     _refused(result, 2)
     assert "series.json" in result.stderr
+    assert not out.exists()
+
+
+def test_schema_3_4_publish_exits_2(publish_dir: Path, tmp_path: Path) -> None:
+    """A publish written by smolf 0.15.0 (schema 3.4.0, no growth_fit)."""
+    series = json.loads((publish_dir / "series.json").read_text(encoding="utf-8"))
+    del series["growth_fit"]
+    series.update(schema_version="3.4.0", smolf_version="0.15.0")
+    _rewrite(publish_dir, "series.json", series)
+    out = tmp_path / "a1"
+    result = _run(publish_dir, out)
+    _refused(result, 2)
+    assert "growth_fit" in result.stderr
+    assert "series" in result.stderr
     assert not out.exists()
 
 

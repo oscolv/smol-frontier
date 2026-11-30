@@ -35,6 +35,7 @@ from shapely.geometry import LinearRing, Polygon, box, mapping, shape
 from typer.testing import CliRunner
 
 from smol_frontier import __version__, aoi, paths, publish, series
+from smol_frontier.analysis import outbreak_2024
 from smol_frontier.classify.display import (
     DISPLAY_CRS,
     DisplayImage,
@@ -435,7 +436,7 @@ def test_publish_latest_golden_values(
         "cover_band": "RED",
         "display_status": "FULL",
         "display_ha": {"total": 631, "dense": 400, "interface": 231},
-        "schema_version": "3.4.0",
+        "schema_version": "3.5.0",
         "smolf_version": __version__,
         "newest_acquisition": {
             "date": "2024-01-05",
@@ -1048,7 +1049,7 @@ def test_publish_series_entries_and_order(series_root: Path, tmp_path: Path) -> 
     ]
     assert doc["run_id"] == RUN_ID
     assert doc["series_sha256"] == "cd" * 32
-    assert doc["schema_version"] == "3.4.0"
+    assert doc["schema_version"] == "3.5.0"
     assert doc["smolf_version"] == __version__
     assert [
         (s["quality_light"], s["bed_applied"], s["display_status"]) for s in scenes
@@ -1432,7 +1433,7 @@ def test_publish_series_3_3_0_schema_accepts_the_curve_block(
     series_root: Path, tmp_path: Path
 ) -> None:
     doc = _series_run(series_root, tmp_path)
-    assert doc["schema_version"] == "3.4.0"
+    assert doc["schema_version"] == "3.5.0"
     schema = json.loads(SCHEMA_3_3_0.read_text(encoding="utf-8"))
     assert "stage_area_curve" not in schema["properties"]
     Draft202012Validator(schema).validate(doc)
@@ -2321,6 +2322,115 @@ def test_publish_exposed_bed_example_schema(series_root: Path, tmp_path: Path) -
     Draft202012Validator(schema).validate(good)
 
 
+# --- growth_fit (contract 3.5.0) ----------------------------------------------
+
+SCHEMA_3_4_0 = Path(__file__).parent / "fixtures/schemas_3_4_0/series.schema.json"
+
+
+@pytest.fixture(scope="module")
+def logistic_series_doc(logistic_scenes: list[dict]) -> dict:
+    """series.json built from the committed 2024 logistic window scenes."""
+    records = [
+        _record(
+            scene["date"],
+            f"S2A_14QMH_{scene['date'].replace('-', '')}_0_L2A",
+            "ok",
+            light=scene["quality_light"],
+            valid_frac=scene["valid_frac"],
+            hyacinth_corrected_ha=scene["hyacinth_corrected_ha"],
+            hyacinth_raw_ha=scene["hyacinth_raw_ha"],
+            dense_ha=scene["hyacinth_raw_ha"],
+            interface_ha=0.0,
+            dense_corrected_ha=scene["hyacinth_corrected_ha"],
+            interface_corrected_ha=0.0,
+        )
+        for scene in logistic_scenes
+    ]
+    manifest = {
+        "run_id": RUN_ID,
+        "series_sha256": "cd" * 32,
+        "inputs": {
+            "stage_area_curve_csv": series.sha256_file(curve.DEFAULT_CURVE_CSV_PATH)
+        },
+    }
+    return publish.series_document(records, manifest, publish.committed_curve(manifest))
+
+
+def test_series_json_growth_fit_null_without_2024_window(
+    series_root: Path, tmp_path: Path
+) -> None:
+    doc = _series_run(series_root, tmp_path)
+    assert doc["growth_fit"] is None
+    publish.validate("series", doc)
+
+
+def test_series_json_growth_fit_from_fixture_scenes(
+    logistic_series_doc: dict, logistic_scenes: list[dict]
+) -> None:
+    doc = logistic_series_doc
+    assert [s["display_status"] for s in doc["scenes"]] == [
+        s["display_status"] for s in logistic_scenes
+    ]
+    block = doc["growth_fit"]
+    assert block["column"] == "hyacinth_corrected_ha"
+    assert block["error_model"] == "lognormal"
+    assert block["window"] == {"start": "2024-07-29", "end": "2025-01-15"}
+    assert block["t0"] == "2024-07-29"
+    assert block["n"] == 17
+    assert block["r_per_day"] == pytest.approx(0.04412, rel=1e-4)
+    assert block["r_ci95"]["low"] == pytest.approx(0.03641, abs=3e-4)
+    assert block["r_ci95"]["high"] == pytest.approx(0.05382, abs=3e-4)
+    assert block["doubling_days"] == pytest.approx(15.71, abs=0.01)
+    assert block["doubling_ci95"]["low"] == pytest.approx(12.88, abs=0.1)
+    assert block["doubling_ci95"]["high"] == pytest.approx(19.04, abs=0.1)
+    assert block["k_ha"] == pytest.approx(766.48, rel=1e-4)
+    assert block["rmse_ha"] == pytest.approx(92.46, rel=1e-4)
+    assert block == outbreak_2024.growth_fit(doc["scenes"])
+    publish.validate("series", doc)
+
+
+def test_series_schema_growth_fit_shape(logistic_series_doc: dict) -> None:
+    good = logistic_series_doc
+    block = good["growth_fit"]
+    publish.validate("series", {**good, "growth_fit": None})
+    no_bounds = {
+        **block,
+        "r_ci95": {"low": None, "high": None},
+        "doubling_ci95": {"low": None, "high": None},
+    }
+    publish.validate("series", {**good, "growth_fit": no_bounds})
+    missing = {k: v for k, v in good.items() if k != "growth_fit"}
+    with pytest.raises(publish.ContractInvalid):
+        publish.validate("series", missing)
+    bad_blocks = [{k: v for k, v in block.items() if k != key} for key in block]
+    bad_blocks += [
+        {**block, "extra": 1},
+        {**block, "column": "hyacinth_raw_ha"},
+        {**block, "error_model": "normal"},
+        {**block, "n": 7},
+        {**block, "n": 17.5},
+        {**block, "r_per_day": 0},
+        {**block, "r_per_day": None},
+        {**block, "k_ha": None},
+        {**block, "t0": "29/07/2024"},
+        {**block, "window": {"start": "2024-07-29"}},
+        {**block, "window": {**block["window"], "extra": "x"}},
+        {**block, "r_ci95": {"low": 0.03}},
+        {**block, "r_ci95": {**block["r_ci95"], "mid": 0.04}},
+        {**block, "doubling_ci95": {"low": "12", "high": None}},
+    ]
+    for bad in bad_blocks:
+        with pytest.raises(publish.ContractInvalid):
+            publish.validate("series", {**good, "growth_fit": bad})
+
+
+def test_series_3_4_0_schema_accepts_growth_fit(logistic_series_doc: dict) -> None:
+    assert logistic_series_doc["schema_version"] == publish.SCHEMA_VERSION == "3.5.0"
+    schema = json.loads(SCHEMA_3_4_0.read_text(encoding="utf-8"))
+    assert "growth_fit" not in schema["properties"]
+    Draft202012Validator(schema).validate(logistic_series_doc)
+
+
 IMAGE_REL = f"image/2024-01-04_{LATEST_ITEM}.webp"
 
 
@@ -2746,7 +2856,7 @@ def _valid_index() -> dict:
         "files": [{"path": "latest.json", "sha256": "ab" * 32}],
         "generated_utc": "2026-11-16T10:00:00Z",
         "run_id": RUN_ID,
-        "schema_version": "3.4.0",
+        "schema_version": "3.5.0",
         "series_sha256": "cd" * 32,
         "smolf_version": "0.5.0",
     }

@@ -1,4 +1,4 @@
-# Publish contract (`schema_version` 3.4.0)
+# Publish contract (`schema_version` 3.5.0)
 
 What `smolf publish` writes and what a downstream consumer may rely on.
 The JSON Schemas packaged with smolf (`src/smol_frontier/schemas/`:
@@ -194,7 +194,7 @@ or DOUBTFUL), with every per-scene field above at the top level, plus:
 
 | Field | Type | Unit | Null | Meaning |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.4.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | — | no | smolf version that wrote the file (`0.10.0` for this release). |
 | `newest_acquisition` | object | — | no | Newest scene of the run of any quality (never an error scene). It may be POOR and newer than the scene above: "a newer scene exists but was unusable". |
 | `newest_acquisition.date` | string `YYYY-MM-DD` | — | no | Its acquisition date. |
@@ -301,7 +301,7 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.4.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -331,6 +331,24 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 | `exposed_bed_example.map_corrected` | object | no | The scene's corrected map: classes 0–5, class 5 being the hyacinth the correction removed. |
 | `exposed_bed_example.map_corrected.path` | string | no | `map/<date>_<item_id>.png`. |
 | `exposed_bed_example.map_corrected.bounds` | `[[south, west], [north, east]]` | no | EPSG:4326 extent of the PNG, in the format of `map.bounds`. |
+| `growth_fit` | object | when the window holds fewer than 8 `FULL` scenes or the fit fails | Logistic growth fit of the 2024 outbreak (see below). Since 3.5.0. |
+| `growth_fit.column` | string, const `hyacinth_corrected_ha` | no | The scene field fitted. |
+| `growth_fit.error_model` | string, const `lognormal` | no | Multiplicative errors: least squares on the log of the hectares. |
+| `growth_fit.window` | object | no | The fixed fit window, both dates inclusive. |
+| `growth_fit.window.start` | string `YYYY-MM-DD` | no | First date of the window (`2024-07-29`). |
+| `growth_fit.window.end` | string `YYYY-MM-DD` | no | Last date of the window (`2025-01-15`). |
+| `growth_fit.t0` | string `YYYY-MM-DD` | no | The date of t = 0; t is in days. Equals `window.start`. |
+| `growth_fit.n` | integer ≥ 8 | no | Number of scenes fitted. |
+| `growth_fit.r_per_day` | number > 0, 1/day | no | Intrinsic growth rate r, 6 decimals. |
+| `growth_fit.r_ci95` | object | no | 95 % profile-likelihood interval of r. |
+| `growth_fit.r_ci95.low` | number > 0, 1/day | when the profile does not cross the cut-off below r | Lower bound, 6 decimals. |
+| `growth_fit.r_ci95.high` | number > 0, 1/day | when the profile does not cross the cut-off above r | Upper bound, 6 decimals. |
+| `growth_fit.doubling_days` | number > 0, days | no | Early doubling time ln 2 / r, 2 decimals. |
+| `growth_fit.doubling_ci95` | object | no | ln 2 over the bounds of `r_ci95`, swapped. |
+| `growth_fit.doubling_ci95.low` | number > 0, days | when `r_ci95.high` is | ln 2 / `r_ci95.high`, 2 decimals. |
+| `growth_fit.doubling_ci95.high` | number > 0, days | when `r_ci95.low` is | ln 2 / `r_ci95.low`, 2 decimals. |
+| `growth_fit.k_ha` | number ≥ 0, ha | no | Fitted carrying capacity K, 2 decimals. For reference only (see below). |
+| `growth_fit.rmse_ha` | number ≥ 0, ha | no | Root-mean-square error of the fit in hectares, 2 decimals. |
 
 ### `monthly`
 
@@ -394,7 +412,43 @@ map PNGs; on the production control (2024-06-09, Earth Search) the raw
 PNG is about 38 KB and the corrected one, there also the latest
 `map.png`, about 31 KB.
 
-Quality flags (degrading/informational) are not part of 3.4.0.
+### `growth_fit`
+
+How fast the 2024 hyacinth outbreak grew, as one rate a consumer can
+quote: the logistic model A(t) = K / (1 + ((K − A0)/A0)·exp(−r t))
+fitted to `hyacinth_corrected_ha` of the `FULL` scenes dated from
+`window.start` to `window.end` (both inclusive; t in days from `t0`),
+with multiplicative (`lognormal`) errors. `LOWER_BOUND` and `HIDDEN`
+scenes are left out (cloud makes them undercount the mat). The window
+is fixed in code: it starts at the first scene after the reservoir
+refilled in the 2024 rainy season and ends at the last scene of the
+first plateau, before the late-January 2025 drop, so a later run with
+the same scenes in it publishes the same block. The
+method, its diagnostics and the alternatives it was compared with are in
+`docs/method.md`.
+
+`r_per_day` is the intrinsic growth rate r and `doubling_days` the early
+doubling time ln 2 / r; `r_ci95` is the 95 % profile-likelihood interval
+of r (K and A0 re-fitted at every r). A bound is `null` when the profile
+does not cross the cut-off on that side, and the matching
+`doubling_ci95` bound is `null` with it (`doubling_ci95.low` comes from
+`r_ci95.high`). `k_ha` is published for reference only: it is the level
+of this one plateau as the model sees it, not a capacity of the
+reservoir, a maximum or a forecast; it moves with the error model and the
+scenes kept (766–889 ha across the alternatives in `docs/method.md`),
+while r moves much less. `rmse_ha` is the fit's error in hectares on the
+fitted scenes.
+
+The block is computed by publish from the `scenes` of the same file, so
+its values equal the matching fields of `logistic.json` written by
+`smolf analysis logistic` from that publish (`r_per_day`, `r_ci95`,
+`doubling_days`, `doubling_ci95`, `k_ha`, `rmse_ha`, `n`). On run
+`20261119T200232`: `n` 17, `r_per_day` 0.04412 (0.03641–0.05382),
+`doubling_days` 15.71 (12.88–19.04), `k_ha` 766.48, `rmse_ha` 92.46. The
+block is `null` when fewer than 8 `FULL` scenes fall in the window (a
+series that does not reach 2024) or the fit fails.
+
+Quality flags (degrading/informational) are not part of 3.5.0.
 
 ## `publish.json`
 
@@ -403,7 +457,7 @@ and never lists itself.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.4.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.5.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -660,12 +714,23 @@ one of a same-month scene. All of them:
     upgrading, re-run `smolf publish` before exporting (an older 3.3.0
     publish is refused for the missing `stage_area_curve` and
     `exposed_bed_example`).
+  - `schema_version` 3.5.0 — the next smolf release (minor; issue #121,
+    issue #123): `series.json` carries `growth_fit`, the logistic growth
+    rate of the 2024 outbreak (`column`, `error_model`, `window`, `t0`,
+    `n`, `r_per_day`, `r_ci95`, `doubling_days`, `doubling_ci95`, `k_ha`,
+    `rmse_ha`), or `null` when the series has no 2024 window to fit.
+    Required (nullable) in the 3.5.0 schema, following the ruling of
+    3.3.0: a 3.4 schema accepts 3.5.0 files and ignores the unknown
+    property. `latest.json` and the `publish.json` schema are unchanged.
+    `smolf export` and `smolf analysis logistic` validate against the
+    packaged schemas, so after upgrading, re-run `smolf publish` first (an
+    older 3.4.0 publish is refused for the missing `growth_fit`).
 - **Breaking (major `schema_version`):** removing or renaming a field,
   changing a type, unit or meaning, adding or removing an enum value
   (enums are closed, so a new value fails an older schema), making a
-  required field optional, or adding a required field (exceptions, 3.3.0
-  and 3.4.0: a new required field that older minor schemas ignore as an
-  additional property).
+  required field optional, or adding a required field (exceptions, 3.3.0,
+  3.4.0 and 3.5.0: a new required field that older minor schemas ignore
+  as an additional property).
 - **Additive (minor `schema_version`):** adding an optional field, or
   changing how a published photo is rendered (stretch, gamma, clipping)
   while every field, type and path stays the same. Nothing else is minor.

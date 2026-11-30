@@ -187,7 +187,7 @@ enforced in this repo. Anything not implemented yet says **planned**.
   (`publish.truecolour.guard_true_colour()`: collection `sentinel-2-l2a`,
   uint8, RGBA since contract 3.2.0); the class-map guard is unchanged. See
   `docs/adr/0001-publish-sentinel-2-true-colour.md`.
-- **Amended (contracts 3.3.0, 3.4.0, 3.5.0):** a new required but
+- **Amended (contracts 3.3.0, 3.4.0, 3.5.0, 3.6.0):** a new required but
   nullable top-level block is a minor change, not only an optional
   field: an older minor schema allows additional top-level properties
   and ignores it, and smolf is the only writer. The versioning rules
@@ -355,7 +355,7 @@ enforced in this repo. Anything not implemented yet says **planned**.
   inclusive), with r, K and A0 free and log-normal errors; 95 % intervals
   are profile-likelihood intervals with an F-based cut-off. The method
   is in `docs/method.md` §12; r reaches the contract as `growth_fit`
-  (3.5.0) and the full study stays outside it. The choices, each fixed in
+  (3.5.0; its curve as `growth_curve`, 3.6.0, §23) and the full study stays outside it. The choices, each fixed in
   code:
   1. **K free.** Fixing K at 866.42 ha uses the episode maximum
      (2024-12-16), read from the same window: data-peeking. 889.34 ha
@@ -455,3 +455,43 @@ enforced in this repo. Anything not implemented yet says **planned**.
   `ROW_LABELS_ES`, `MONTHS_ES`, `render_figures()`),
   `tests/test_analysis_outputs.py`, `docs/method.md` §12,
   `docs/figures/logistic_2024/`.
+- **Amended (#131):** the figures follow the EMAS artwork rules (EPS,
+  600 dpi TIFF and PDF; PNG dropped; Liberation Sans, 8–12 pt, panel
+  labels). The non-`FULL` scenes in F1 are labelled "excluded (doubtful
+  light), not fitted" («excluida (luz dudosa), no ajustada»), not
+  "lower bound": they are `HIDDEN`, not `LOWER_BOUND`. If a future
+  window holds `LOWER_BOUND` scenes, the label must say which status
+  each marker has.
+
+## 23. The web draws F1 from the contract: `growth_curve`, not an image
+
+- **Rule:** `series.json` carries `growth_curve` (contract 3.6.0), the
+  main fit of `growth_fit` evaluated on every day of its window with its
+  95 % bootstrap band and the fitted scenes. endho-web draws the linear
+  panel of F1 from it with its own chart component; smolf renders no
+  web image and endho-web computes no curve.
+- **Why (A or B):** two ways to give the web the figure were weighed. A,
+  smolf renders a web image (an SVG per language plus a manifest and a
+  staleness check): it looks like matplotlib, not like the site, has no
+  hover, and needs two files per language kept in sync. B, smolf
+  publishes the data and the site draws it: the chart matches the
+  site and the simulator beside it, and the site still only plots
+  published numbers. B was chosen by the author.
+- **Why in the contract, not a separate file:** the chart, the
+  simulator's r and the series then come from one publish, and cannot
+  disagree. A separate file from `smolf analysis logistic` would be a
+  second source that can fall behind the publish and need its own
+  staleness check. The cost is about 4 s more per publish (2000
+  bootstrap refits, measured on the committed window).
+- **Why beside `growth_fit`, not inside it:** `growth_fit` is closed
+  (`additionalProperties: false`) in the 3.5.0 schema, so a 3.5
+  validator would reject new keys there. A required nullable top-level
+  block follows the ruling of §13 (amended): older minor schemas ignore
+  it. It is `null` exactly when `growth_fit` is.
+- **Scope:** only the main fit enters the contract. The additive and
+  K-fixed curves stay in the article figure and in
+  `logistic.json`/CSVs. The band percentiles are rounded to 2 decimals
+  and may differ in the last digits across platforms.
+- **Where in this repo:** `analysis/outbreak_2024.py` (`growth_curve()`),
+  `publish/documents.py`, `schemas/`, `tests/test_publish.py`,
+  `docs/contract.md`, `docs/method.md` §12.

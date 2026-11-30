@@ -362,10 +362,10 @@ latest scene, `map/<date>_<item_id>.raw.png` and `.png` for the example
 scene (PNG only, on the latest `map.png` grid, re-classified with the
 latest map's checks), and the integrity index `publish.json`. Field by field:
 `docs/contract.md`; schemas: `src/smol_frontier/schemas/`
-(`SCHEMA_VERSION = "3.5.0"`, written exactly; each schema accepts any
+(`SCHEMA_VERSION = "3.6.0"`, written exactly; each schema accepts any
 `3.x.y`, and only a new optional field, a change in how a photo is
 rendered, or a required field older minor schemas ignore (3.3.0, 3.4.0,
-3.5.0) is a minor change — see the
+3.5.0, 3.6.0) is a minor change — see the
 versioning rules in `docs/contract.md`). Scene records are sorted by date,
 then requested item id. Figures are copied from the run rows and rounded
 like `series.csv` (2 decimals; fractions 4); nothing is filtered. Each
@@ -403,7 +403,13 @@ file's sha256. `series.json`'s `growth_fit`
 (`analysis.outbreak_2024.growth_fit()`) is the main fit of §12 computed
 from the same file's `scenes`: r with its profile interval, the doubling
 time, K, the RMSE, n and the window, or `null` when the window holds
-fewer than 8 `FULL` scenes or the fit fails.
+fewer than 8 `FULL` scenes or the fit fails. `growth_curve`
+(`analysis.outbreak_2024.growth_curve()`, contract 3.6.0) is that same
+main fit drawn day by day over its window, with the 95 % residual-
+bootstrap band of F1 (2000 replicates, fixed seed; 2 decimals) and the
+fitted `FULL` scenes, so the web draws the linear panel of F1 from the
+publish without computing a curve; it is `null` exactly when `growth_fit`
+is.
 
 Runs do not persist class maps, so the latest scene is re-classified from
 the scene cache after its sha256 matches the record's `cache_sha256` (a
@@ -598,16 +604,23 @@ curve tends to, not the highest scene; single scenes scatter about
 for reference only (`docs/contract.md`, `growth_fit`).
 
 **Figures** (`analysis/figures.py`, the `figures` extra: `uv sync
---extra figures`; without matplotlib the command exits 5). Each is a
-300 dpi PNG and a PDF, every label and value read from the study, in
-English and in Spanish (`*_es`, the same study and numbers; the Spanish
-text lives in a marked block of `figures.py`, `docs/decisions.md` §22).
-The figures of the reference run are committed under
-`docs/figures/logistic_2024/en/` and `es/`:
+--extra figures`; without matplotlib the command exits 5). They follow
+the artwork rules of *Environmental Monitoring and Assessment* (EMAS):
+each is an EPS (vector, fonts embedded), a 600 dpi RGB TIFF (LZW) and a
+PDF for review, 174 mm wide, in Liberation Sans (vendored in
+`analysis/fonts/`, SIL OFL 1.1, metric-compatible with Arial) at 8–12 pt
+at final size, with lines of at least 0.3 pt, series told apart by line
+style as well as colour, no title or caption inside the figure and
+panel labels (a), (b) on F1 and F3. Every label and value is read from
+the study, in English and in Spanish (`*_es`, the same study and
+numbers; the Spanish text lives in a marked block of `figures.py`,
+`docs/decisions.md` §22). The figures of the reference run are
+committed under `docs/figures/logistic_2024/en/` and `es/` as EPS and
+PDF (the TIFFs are not committed):
 
 - F1, the fit on linear and log axes: FULL scenes filled, non-FULL
-  scenes in the plotted range as open triangles ("lower bound, not
-  fitted"), the main curve with its bootstrap band, the additive and
+  scenes in the plotted range as open triangles ("excluded (doubtful
+  light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`), the main curve with its bootstrap band, the additive and
   K-fixed curves thin as sensitivity, the window shaded; the legend
   states r, K, RMSE and n.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
@@ -625,7 +638,8 @@ matplotlib and platform), `models.csv`, `robustness.csv`,
 `profiles.csv` (81 values of each profile; a point whose refit fails is
 an empty cell), `band.csv` (fit and band per day of the window),
 `F1_fit`, `F2_robustness_r`, `F3_profiles` and their Spanish
-`F1_fit_es`, `F2_robustness_r_es`, `F3_profiles_es` (`.png`, `.pdf`),
+`F1_fit_es`, `F2_robustness_r_es`, `F3_profiles_es` (`.eps`, `.tif`,
+`.pdf`: 25 files in the folder, 24 under `SHA256SUMS`),
 `README.txt` and `SHA256SUMS`. Numbers are written with fixed rounding
 and the figures without timestamps, so the same publish on the same
 platform with the locked environment (`uv.lock`) gives byte-identical
@@ -636,7 +650,7 @@ verified like `smolf export series-csv` (exit 2 when it cannot be, when
 (in the window or around the forward cut) or a non-positive area, 4 a
 required fit failed, 5 matplotlib missing; a refusal writes nothing.
 The outputs are research material outside the contract
-(`docs/downloads.md`); only `growth_fit` in `series.json` is contract
+(`docs/downloads.md`); only `growth_fit` and `growth_curve` in `series.json` are contract
 (§11).
 
 Sources: `tests/test_logistic.py` (synthetic recovery, noiseless fit,
@@ -644,4 +658,4 @@ profile crossings and open sides, the Jacobian term),
 `tests/test_outbreak_2024.py` (golden control values),
 `tests/test_analysis_outputs.py` (determinism, figures),
 `tests/test_analysis_cli.py` (exit codes); `tests/test_publish.py`
-(`growth_fit`).
+(`growth_fit`, `growth_curve`).

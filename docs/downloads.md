@@ -549,15 +549,17 @@ allowed when they hold only the three scene files.
 above, and writes the logistic growth study of the 2024 outbreak to
 `outputs/analysis/logistic_2024/` (or
 `$SMOLF_DATA_DIR/outputs/analysis/logistic_2024/`): `logistic.json`, the
-model, robustness, profile and band CSVs, the article figures (PNG and
-PDF; `uv sync --extra figures`) in English and in Spanish
-(`F1_fit_es.png`, `F2_robustness_r_es.png`, `F3_profiles_es.png` and
-their PDFs), `README.txt` and `SHA256SUMS`. The same publish on the
+model, robustness, profile and band CSVs, the article figures (EPS,
+600 dpi TIFF and PDF; `uv sync --extra figures`) in English and in
+Spanish (`F1_fit_es.eps`, `F2_robustness_r_es.eps`,
+`F3_profiles_es.eps` and their TIFFs and PDFs), `README.txt` and
+`SHA256SUMS`. The same publish on the
 same platform with the locked environment (`uv.lock`) gives
 byte-identical files; on another platform the rounded values are
 expected to match, but figure bytes and band percentiles may differ.
 The figures of the reference run are committed under
-`docs/figures/logistic_2024/en/` and `es/`. They are
+`docs/figures/logistic_2024/en/` and `es/` (EPS and PDF). They are
 research outputs outside the contract, with no schema; only the main
-rate is published, as `growth_fit` in `series.json`. Method, files and
+rate and the curve that draws it are published, as `growth_fit` and
+`growth_curve` in `series.json`. Method, files and
 exit codes: `docs/method.md` §12.

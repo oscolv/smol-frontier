@@ -10,6 +10,29 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).
+
+### Added
+
+- `series.json` carries `growth_curve` (contract 3.6.0, issue #131): the
+  main fit of `growth_fit` evaluated on every day of its window, its 95 %
+  bootstrap band and the fitted `FULL` scenes, so endho-web draws the
+  linear panel of the growth figure from the publish. It is `null`
+  exactly when `growth_fit` is. A publish takes about 4 s longer. See
+  `docs/contract.md` and `docs/decisions.md` 23.
+
+### Changed
+
+- The study figures of `smolf analysis logistic` follow the artwork rules
+  of *Environmental Monitoring and Assessment*: EPS, 600 dpi RGB TIFF and
+  PDF replace the PNG and PDF, in Liberation Sans (vendored, SIL OFL 1.1)
+  at 8-12 pt, 174 mm wide, with panel labels (a), (b) on F1 and F3. The
+  folder now holds 25 files (`SHA256SUMS` covers the other 24). The scenes
+  F1 leaves out are labelled "excluded (doubtful light), not fitted"
+  instead of "lower bound", because they are `HIDDEN`, not `LOWER_BOUND`.
+  No fitted value changes. See `docs/method.md` 12 and `docs/decisions.md`
+  22.
+
 ## [0.16.0] - 2026-11-30
 
 Contract: schema 3.5.0, changed (minor: `series.json` gains `growth_fit`).

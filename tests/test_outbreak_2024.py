@@ -168,7 +168,6 @@ def test_growth_fit_matches_study_main(scenes, study):
         "column": "hyacinth_corrected_ha",
         "error_model": "lognormal",
         "window": {"start": "2024-07-29", "end": "2025-01-15"},
-        "t0": "2024-07-29",
         "n": 17,
         "r_per_day": round(study.main.r, 6),
         "r_ci95": {"low": round(study.r_ci[0], 6), "high": round(study.r_ci[1], 6)},

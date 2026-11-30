@@ -281,6 +281,7 @@ def test_growth_fit_equals_logistic_json(logistic_scenes, files):
     logistic_json = json.loads(files["logistic.json"])
     assert {key: logistic_json[key] for key in block} == block
     assert "t0" in logistic_json
+    assert "t0" not in block
 
 
 def test_render_figures_keeps_the_host_backend(small_study):

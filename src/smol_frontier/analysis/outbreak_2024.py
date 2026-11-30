@@ -370,6 +370,4 @@ def growth_fit(scenes: list[dict]) -> dict | None:
         r_ci = profile_interval(window.t, window.a, main, "r")
     except (AnalysisRefused, FitFailed):
         return None
-    summary = fit_summary(window.t.size, main, r_ci, rmse_ha(main, window.t, window.a))
-    # The contract still carries t0 until the schema drops it.
-    return {**summary, "t0": WINDOW_START.isoformat()}
+    return fit_summary(window.t.size, main, r_ci, rmse_ha(main, window.t, window.a))

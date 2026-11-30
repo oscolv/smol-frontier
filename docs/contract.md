@@ -337,7 +337,6 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 | `growth_fit.window` | object | no | The fixed fit window, both dates inclusive. |
 | `growth_fit.window.start` | string `YYYY-MM-DD` | no | First date of the window (`2024-07-29`). |
 | `growth_fit.window.end` | string `YYYY-MM-DD` | no | Last date of the window (`2025-01-15`). |
-| `growth_fit.t0` | string `YYYY-MM-DD` | no | The date of t = 0; t is in days. Equals `window.start`. |
 | `growth_fit.n` | integer ≥ 8 | no | Number of scenes fitted. |
 | `growth_fit.r_per_day` | number > 0, 1/day | no | Intrinsic growth rate r, 6 decimals. |
 | `growth_fit.r_ci95` | object | no | 95 % profile-likelihood interval of r. |
@@ -417,8 +416,8 @@ PNG is about 38 KB and the corrected one, there also the latest
 How fast the 2024 hyacinth outbreak grew, as one rate a consumer can
 quote: the logistic model A(t) = K / (1 + ((K − A0)/A0)·exp(−r t))
 fitted to `hyacinth_corrected_ha` of the `FULL` scenes dated from
-`window.start` to `window.end` (both inclusive; t in days from `t0`),
-with multiplicative (`lognormal`) errors. `LOWER_BOUND` and `HIDDEN`
+`window.start` to `window.end` (both inclusive; t in days from
+`window.start`), with multiplicative (`lognormal`) errors. `LOWER_BOUND` and `HIDDEN`
 scenes are left out (cloud makes them undercount the mat). The window
 is fixed in code: it starts at the first scene after the reservoir
 refilled in the 2024 rainy season and ends at the last scene of the
@@ -716,8 +715,8 @@ one of a same-month scene. All of them:
     `exposed_bed_example`).
   - `schema_version` 3.5.0 — the next smolf release (minor; issue #121,
     issue #123): `series.json` carries `growth_fit`, the logistic growth
-    rate of the 2024 outbreak (`column`, `error_model`, `window`, `t0`,
-    `n`, `r_per_day`, `r_ci95`, `doubling_days`, `doubling_ci95`, `k_ha`,
+    rate of the 2024 outbreak (`column`, `error_model`, `window`, `n`,
+    `r_per_day`, `r_ci95`, `doubling_days`, `doubling_ci95`, `k_ha`,
     `rmse_ha`), or `null` when the series has no 2024 window to fit.
     Required (nullable) in the 3.5.0 schema, following the ruling of
     3.3.0: a 3.4 schema accepts 3.5.0 files and ignores the unknown

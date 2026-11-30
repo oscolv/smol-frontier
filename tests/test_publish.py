@@ -2390,7 +2390,7 @@ def test_series_json_growth_fit_from_fixture_scenes(
     assert block["column"] == "hyacinth_corrected_ha"
     assert block["error_model"] == "lognormal"
     assert block["window"] == {"start": "2024-07-29", "end": "2025-01-15"}
-    assert block["t0"] == "2024-07-29"
+    assert "t0" not in block
     assert block["n"] == 17
     assert block["r_per_day"] == pytest.approx(0.04412, rel=1e-4)
     assert block["r_ci95"]["low"] == pytest.approx(0.03641, abs=3e-4)
@@ -2427,7 +2427,7 @@ def test_series_schema_growth_fit_shape(logistic_series_doc: dict) -> None:
         {**block, "r_per_day": 0},
         {**block, "r_per_day": None},
         {**block, "k_ha": None},
-        {**block, "t0": "29/07/2024"},
+        {**block, "t0": "2024-07-29"},
         {**block, "window": {"start": "2024-07-29"}},
         {**block, "window": {**block["window"], "extra": "x"}},
         {**block, "r_ci95": {"low": 0.03}},

@@ -210,7 +210,6 @@
             "column",
             "error_model",
             "window",
-            "t0",
             "n",
             "r_per_day",
             "r_ci95",
@@ -244,10 +243,6 @@
                   "$ref": "#/$defs/date"
                 }
               }
-            },
-            "t0": {
-              "description": "The date of t = 0 (t in days); the window start.",
-              "$ref": "#/$defs/date"
             },
             "n": {
               "description": "Number of scenes fitted.",

@@ -10,14 +10,17 @@ series give the same bytes.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import math
 from datetime import timedelta
+from pathlib import Path
 
-from smol_frontier import __version__
+from smol_frontier import __version__, paths
 from smol_frontier.analysis.figures import FIGURES, render_figures
 from smol_frontier.analysis.logistic import Fit, profile_cutoff
 from smol_frontier.analysis.outbreak_2024 import (
+    BOOTSTRAP_B,
     BOOTSTRAP_SEED,
     COLUMN,
     DIP_DATE,
@@ -26,18 +29,28 @@ from smol_frontier.analysis.outbreak_2024 import (
     R_DECIMALS,
     WINDOW_END,
     WINDOW_START,
+    AnalysisRefused,
     Study,
     _doubling,
+    run_study,
 )
+from smol_frontier.publish.errors import PublishRefused
 from smol_frontier.publish.export import (
     _HOLDER,
     _LICENCE_URL,
     _REPOSITORY,
     _section,
     _wrap,
+    read_publish,
+    resolve_export_dir,
+    write_export,
 )
 
-__all__ = ["ANALYSIS_FILES", "study_files"]
+__all__ = ["ANALYSIS_FILES", "analyse_publish", "study_files"]
+
+# Exit status when the figures extra (matplotlib) is missing.
+# WHY 5: 2-4 already mean publish, window and fit refusals.
+MISSING_FIGURES_EXIT = 5
 
 ANALYSIS_FILES = frozenset(
     {
@@ -376,3 +389,42 @@ def study_files(
     }
     files["SHA256SUMS"] = _sha256sums(files)
     return files
+
+
+def _matplotlib_installed() -> bool:
+    """Whether the ``figures`` extra (matplotlib) is importable."""
+    return importlib.util.find_spec("matplotlib") is not None
+
+
+def analyse_publish(
+    from_dir: Path | None = None,
+    out_dir: Path | None = None,
+    run_id: str | None = None,
+    bootstrap_b: int = BOOTSTRAP_B,
+) -> Path:
+    """Run the 2024 study on a verified publish into ``out_dir``; return it as given.
+
+    Defaults resolve at call time: ``paths.publish_dir()`` and
+    ``paths.analysis_dir()``. ``run_id``, when given, must be the publish's
+    run. Every check runs before anything is written, so a refusal leaves
+    ``out_dir`` as it was: ``AnalysisRefused`` (exit 5 without matplotlib,
+    3 too few scenes, 4 fit failure) or ``PublishRefused`` (exit 2).
+    """
+    # WHY first: the study takes a while; fail before it without matplotlib.
+    if not _matplotlib_installed():
+        msg = "install the figures extra: uv sync --extra figures"
+        raise AnalysisRefused(msg, exit_code=MISSING_FIGURES_EXIT)
+    source = paths.publish_dir() if from_dir is None else Path(from_dir)
+    target = paths.analysis_dir() if out_dir is None else Path(out_dir)
+    series_doc, _, series_json_sha256 = read_publish(source)
+    if run_id is not None and run_id != series_doc["run_id"]:
+        msg = (
+            f"--run {run_id} is not the run of the publish in {source} "
+            f"({series_doc['run_id']})"
+        )
+        raise PublishRefused(msg)
+    real = resolve_export_dir(source, target)
+    study = run_study(series_doc["scenes"], bootstrap_b=bootstrap_b)
+    files = study_files(study, series_doc, series_json_sha256)
+    write_export(real, files, target, owns=ANALYSIS_FILES.__contains__)
+    return target

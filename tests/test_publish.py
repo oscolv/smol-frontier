@@ -2327,9 +2327,7 @@ def test_publish_exposed_bed_example_schema(series_root: Path, tmp_path: Path) -
 SCHEMA_3_4_0 = Path(__file__).parent / "fixtures/schemas_3_4_0/series.schema.json"
 
 
-@pytest.fixture(scope="module")
-def logistic_series_doc(logistic_scenes: list[dict]) -> dict:
-    """series.json built from the committed 2024 logistic window scenes."""
+def _logistic_document(logistic_scenes: list[dict]) -> dict:
     records = [
         _record(
             scene["date"],
@@ -2354,6 +2352,23 @@ def logistic_series_doc(logistic_scenes: list[dict]) -> dict:
         },
     }
     return publish.series_document(records, manifest, publish.committed_curve(manifest))
+
+
+@pytest.fixture(scope="module")
+def logistic_series_doc(logistic_scenes: list[dict]) -> dict:
+    """series.json built from the committed 2024 logistic window scenes."""
+    return _logistic_document(logistic_scenes)
+
+
+def test_publish_writes_null_growth_fit_on_zero_area(
+    logistic_scenes: list[dict],
+) -> None:
+    scenes = [dict(s) for s in logistic_scenes]
+    first_full = next(s for s in scenes if s["display_status"] == "FULL")
+    first_full["hyacinth_corrected_ha"] = 0.0
+    doc = _logistic_document(scenes)
+    assert doc["growth_fit"] is None
+    publish.validate("series", doc)
 
 
 def test_series_json_growth_fit_null_without_2024_window(

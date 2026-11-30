@@ -290,8 +290,15 @@ def profile_deviance(
 def profile_curve(
     t: np.ndarray, a: np.ndarray, fit: Fit, param: ProfileParam, values: np.ndarray
 ) -> np.ndarray:
-    """Profile deviance at each of ``values``."""
-    return np.array([profile_deviance(t, a, fit, param, v) for v in values])
+    """Profile deviance at each of ``values``; a value whose refit fails is NaN."""
+
+    def point(v: float) -> float:
+        try:
+            return profile_deviance(t, a, fit, param, v)
+        except FitFailed:
+            return float("nan")
+
+    return np.array([point(v) for v in values])
 
 
 def profile_interval(

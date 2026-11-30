@@ -221,7 +221,9 @@ def _logistic_json(study: Study, series_doc: dict, series_json_sha256: str) -> b
             "n_failed": study.band[1].n_failed,
         },
     }
-    return (json.dumps(document, sort_keys=True, indent=2) + "\n").encode("ascii")
+    # WHY allow_nan=False: a bare NaN is not JSON; fail rather than ship it.
+    text = json.dumps(document, sort_keys=True, indent=2, allow_nan=False)
+    return (text + "\n").encode("ascii")
 
 
 def _estimates(fit: Fit, r_ci: tuple[float | None, float | None]) -> list[str]:

@@ -65,6 +65,13 @@ FULL_STATUS = "FULL"
 # below it the study refuses rather than report an unidentified fit.
 MIN_SCENES = 8
 
+# Minimum scenes on each side of the forward cut. WHY: the forward bias's
+# standard error uses ddof=1, so it needs at least 2 predicted scenes; the
+# head fit has 3 free parameters and needs at least one residual degree of
+# freedom. Below either the study refuses (growth_fit does not depend on it).
+MIN_FORWARD_SCENES = 2
+MIN_HEAD_SCENES = 4
+
 # Bootstrap replicates and seed of the F1 band. WHY: B = 2000 stabilises the
 # 2.5/97.5 percentiles to well under the plotted resolution; the seed is
 # committed so the band is bit-for-bit reproducible (the date of the
@@ -169,7 +176,8 @@ def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
     """FULL scenes of ``column`` in the window, sorted by date.
 
     Scenes without a value are left out; non-FULL scenes with one go in
-    ``excluded``. Raises ``AnalysisRefused(exit_code=3)`` below MIN_SCENES.
+    ``excluded``. Raises ``AnalysisRefused(exit_code=3)`` below MIN_SCENES
+    or when a FULL scene's area is not positive.
     """
     fitted: list[tuple[date, float]] = []
     excluded: list[tuple[date, float, str]] = []
@@ -179,6 +187,12 @@ def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
         if not WINDOW_START <= day <= WINDOW_END or value is None:
             continue
         if scene["display_status"] == FULL_STATUS:
+            if float(value) <= 0.0:
+                raise AnalysisRefused(
+                    f"{day}: {column} = {value} ha is not positive; "
+                    "the log model needs A > 0",
+                    exit_code=3,
+                )
             fitted.append((day, float(value)))
         else:
             excluded.append((day, float(value), scene["display_status"]))
@@ -215,6 +229,14 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
     window = select_window(scenes)
     t, a = window.t, window.a
     t_cut = _days(FORWARD_CUT)
+    n_after = int(np.count_nonzero(t > t_cut))
+    n_head = int(t.size - n_after)
+    if n_after < MIN_FORWARD_SCENES or n_head < MIN_HEAD_SCENES:
+        raise AnalysisRefused(
+            f"{n_after} FULL scenes after {FORWARD_CUT} (need "
+            f"{MIN_FORWARD_SCENES}) / {n_head} up to it (need {MIN_HEAD_SCENES})",
+            exit_code=3,
+        )
 
     main = fit_logistic(t, a, error="log")
     fits = {
@@ -285,7 +307,8 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
 def run_study(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> Study:
     """The full 2024 study from ``series.json`` scene dicts.
 
-    Raises ``AnalysisRefused`` with exit code 3 (too few scenes) or 4 (a
+    Raises ``AnalysisRefused`` with exit code 3 (too few scenes in the
+    window or around the forward cut, or a non-positive area) or 4 (a
     required fit did not converge or sits on a bound).
     """
     try:

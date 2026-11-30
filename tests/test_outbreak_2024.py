@@ -177,3 +177,34 @@ def test_growth_fit_matches_study_main(scenes, study):
     assert block["doubling_days"] == pytest.approx(15.71, abs=0.005)
     assert block["doubling_ci95"]["low"] == pytest.approx(12.88, abs=0.1)
     assert block["doubling_ci95"]["high"] == pytest.approx(19.04, abs=0.1)
+
+
+def test_non_positive_full_area_refuses_with_exit_3(scenes):
+    edited = [dict(s) for s in scenes]
+    first_full = next(s for s in edited if s["display_status"] == "FULL")
+    first_full["hyacinth_corrected_ha"] = 0.0
+    with pytest.raises(AnalysisRefused) as excinfo:
+        select_window(edited)
+    assert excinfo.value.exit_code == 3
+
+
+def test_growth_fit_is_none_on_non_positive_area(scenes):
+    edited = [dict(s) for s in scenes]
+    first_full = next(s for s in edited if s["display_status"] == "FULL")
+    first_full["hyacinth_corrected_ha"] = 0.0
+    assert growth_fit(edited) is None
+
+
+def test_thin_forward_split_refuses_with_exit_3_but_growth_fit_runs(scenes):
+    edited = [dict(s) for s in scenes]
+    after = [
+        s for s in edited if s["display_status"] == "FULL" and s["date"] > "2024-11-21"
+    ]
+    for scene in after[1:]:
+        scene["display_status"] = "LOWER_BOUND"
+    with pytest.raises(AnalysisRefused) as excinfo:
+        run_study(edited, bootstrap_b=10)
+    assert excinfo.value.exit_code == 3
+    block = growth_fit(edited)
+    assert block is not None
+    assert block["n"] == 10

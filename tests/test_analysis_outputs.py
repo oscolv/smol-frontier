@@ -248,3 +248,25 @@ def test_render_figures_needs_matplotlib(small_study, monkeypatch):
     monkeypatch.setitem(sys.modules, "matplotlib", None)
     with pytest.raises(ImportError):
         render_figures(small_study)
+
+
+def test_logistic_json_refuses_nan(small_study, doc):
+    thin = replace(
+        small_study, forward=replace(small_study.forward, bias_se=float("nan"))
+    )
+    with pytest.raises(ValueError):
+        study_files(thin, doc, SHA)
+
+
+def test_nan_profile_point_is_an_empty_cell_and_renders(small_study, doc):
+    values, deviance = small_study.profiles["k"]
+    holed = deviance.copy()
+    holed[0] = float("nan")
+    study = replace(
+        small_study, profiles={**small_study.profiles, "k": (values, holed)}
+    )
+    files = study_files(study, doc, SHA)
+    k_rows = [p for p in _csv(files["profiles.csv"]) if p["parameter"] == "k"]
+    assert k_rows[0]["deviance"] == ""
+    assert k_rows[1]["deviance"] != ""
+    assert ANALYSIS_FILES <= set(files)

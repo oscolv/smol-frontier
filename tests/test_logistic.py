@@ -265,3 +265,18 @@ def test_bootstrap_band_is_deterministic_and_brackets_fit():
     curve = fit.predict(grid)
     assert np.all(one.low <= curve) and np.all(curve <= one.high)
     assert np.all(one.low < one.high)
+
+
+def test_profile_curve_marks_failed_refits_nan(monkeypatch):
+    values = np.array([0.03, 0.04, 0.05])
+
+    def deviance(t, a, fit, param, v):
+        if v == values[0]:
+            raise FitFailed("on a bound")
+        return 1.0
+
+    monkeypatch.setattr("smol_frontier.analysis.logistic.profile_deviance", deviance)
+    fit = fit_logistic(T, _lognormal(0.1))
+    out = profile_curve(T, _lognormal(0.1), fit, "r", values)
+    assert np.isnan(out[0])
+    assert (out[1:] == 1.0).all()

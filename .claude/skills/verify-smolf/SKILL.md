@@ -1,6 +1,6 @@
 ---
 name: verify-smolf
-description: Drive the real `smolf` CLI (smol-frontier, water-hyacinth series for the Endhó reservoir) end to end and capture proof — classify a day, refresh SIH levels, build the series, publish the contract, export the download bundle, the per-scene maps or the per-date viewer archive, or run the whole daily job from a read-only checkout. Use it to verify a change works in the real CLI, not just in pytest.
+description: Drive the real `smolf` CLI (smol-frontier, water-hyacinth series for the Endhó reservoir) end to end and capture proof — classify a day, refresh SIH levels, build the series, publish the contract, export the download bundle, the per-scene maps or the per-date viewer archive, fit the 2024 logistic study, or run the whole daily job from a read-only checkout. Use it to verify a change works in the real CLI, not just in pytest.
 ---
 
 # Verify smolf
@@ -18,7 +18,7 @@ uv sync                                  # once, in the repo checkout
 RUN=$($V new --ref HEAD --shared-cache)  # prints the run dir
 ```
 
-- `--ref <commit>` checks the commit out into `$RUN/checkout` as a git worktree, runs `uv sync --frozen` there, and makes it read-only (`chmod -R a-w`). That is the production shape: code read-only, all writes under `SMOLF_DATA_DIR`. Without `--ref` the run uses the repo's own `.venv/bin/smolf` and checkout (writable). Commit first: `--ref` checks out committed code only. A `--ref` that does not name a commit exits 2 and creates nothing.
+- `--ref <commit>` checks the commit out into `$RUN/checkout` as a git worktree, runs `uv sync --frozen` there, and makes it read-only (`chmod -R a-w`). That is the production shape: code read-only, all writes under `SMOLF_DATA_DIR`. Without `--ref` the run uses the repo's own `.venv/bin/smolf` and checkout (writable). Commit first: `--ref` checks out committed code only. A `--ref` that does not name a commit exits 2 and creates nothing. A later failure (`uv sync --frozen`, or no smolf binary: a worktree without `uv sync` has none, so run `new` without `--ref` only from a synced checkout) exits non-zero and removes the half-made run, its worktree included, printing `new failed; removed <run>`.
 - `--shared-cache` symlinks `$RUN/data/cache` to the scene cache (about 480 scenes, ~1.4 MB each). It uses the current checkout's `data/cache`, or the main checkout's when you run from a git worktree without one. When neither exists, `new` exits 2 and creates nothing. Without it the first `series build` downloads every scene (about an hour). Never run two builds against the same shared cache at once: cache files are written in place.
 - Ready means `doctor` shows the healthy lines below, not only that it exits 0. No seed step: an empty data dir is valid. Readers fall back to the committed level record until `levels update` writes `$RUN/data/hydro/ENDHD.csv`.
 
@@ -66,7 +66,7 @@ All proof lives in `$RUN/evidence/` (default root `~/.local/state/smolf-verify/`
 $V cleanup "$RUN"
 ```
 
-Restores write permission on and removes the run's own worktree (`$RUN/checkout`), runs `git worktree prune` (repo-wide: it also drops any other worktree record whose directory is already gone), and deletes `$RUN/data/`. The shared cache is only a symlink, so its target is untouched. It also removes a checkout whose worktree record is already gone (pruned elsewhere). It keeps `$RUN/evidence/` and prints its path. Apart from that prune, it touches nothing it did not create. Run it after every failed attempt too. Remove old evidence dirs by hand when no longer needed.
+Restores write permission on and removes the run's own worktree (`$RUN/checkout`) and then runs `git worktree prune` (repo-wide: it also drops any other worktree record whose directory is already gone; a run without `--ref` has no worktree and skips both), and deletes `$RUN/data/`. The shared cache is only a symlink, so its target is untouched. It also removes a checkout whose worktree record is already gone (pruned elsewhere). It keeps `$RUN/evidence/` and prints its path. Apart from that prune, it touches nothing it did not create. Run it after every failed attempt too. Remove old evidence dirs by hand when no longer needed.
 
 ## Helpers
 

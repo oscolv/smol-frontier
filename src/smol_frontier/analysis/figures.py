@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 from datetime import timedelta
+from pathlib import Path
 
 import numpy as np
 
@@ -44,21 +45,39 @@ _SUFFIX = {"en": "", "es": "_es"}
 # line art with shading; the PDF is the vector version of the same figure.
 DPI = 300
 
-# Figure sizes in inches. WHY: 6.85 in (174 mm) is a full-width two-column
-# journal figure. F1 and F3 carry their legends below the panels, so the
-# panels keep the full width. F2 has one row per model with readable labels
-# and needs the full width too.
-F1_SIZE = (6.85, 4.2)
+# Figure sizes in inches. WHY: 6.85 in (174 mm) is the full-width figure of
+# Environmental Monitoring and Assessment (EMAS), whose page allows at most
+# 234 mm of height. F1 and F3 carry their legends below the panels, so the
+# panels keep the full width; their heights leave room for those legends at
+# 8 pt, EMAS's minimum text size. F2 has one row per model with readable
+# labels and needs the full width too.
+F1_SIZE = (6.85, 4.6)
 F2_SIZE = (6.85, 3.0)
-F3_SIZE = (6.85, 3.6)
+F3_SIZE = (6.85, 4.0)
+
+# The sans-serif typeface of the figures and where its files live. WHY
+# Liberation Sans: EMAS asks for Helvetica or Arial; Liberation Sans is
+# metric-compatible with Arial and free (SIL OFL 1.1, see fonts/LICENSE).
+# WHY vendored: the TTFs ship inside the package, so every machine draws the
+# figures with the same file (fonts-liberation 2.1.5), not whichever copy, if
+# any, the system has.
+FONT_DIR = Path(__file__).parent / "fonts"
+FONT_FAMILY = "Liberation Sans"
+FONT_FILES = ("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf")
+
+# Text size in points. WHY: EMAS asks for 8-12 pt lettering at final size;
+# the figures are drawn at their printed size, so 8 pt is the smallest
+# readable text the journal accepts.
+FONT_SIZE = 8
 
 # rc settings applied on top of matplotlib's built-in defaults. WHY: the
-# built-in defaults (not the user's matplotlibrc) and DejaVu Sans, which ships
-# with matplotlib, keep the bytes independent of the machine; Type 42 fonts
-# keep the PDF text editable, as journals ask.
+# built-in defaults (not the user's matplotlibrc) and the vendored font keep
+# the bytes independent of the machine; Type 42 fonts embed the TrueType
+# outlines and keep the PDF (and PostScript) text editable, as EMAS asks
+# (embedded fonts). Line widths stay at or above EMAS's 0.3 pt minimum.
 RC = {
-    "font.family": "DejaVu Sans",
-    "font.size": 7.5,
+    "font.family": FONT_FAMILY,
+    "font.size": FONT_SIZE,
     "axes.linewidth": 0.6,
     "axes.spines.top": False,
     "axes.spines.right": False,
@@ -66,6 +85,7 @@ RC = {
     "ytick.major.width": 0.6,
     "legend.frameon": False,
     "pdf.fonttype": 42,
+    "ps.fonttype": 42,
 }
 
 # Metadata written into the files. WHY: matplotlib stamps its version and the
@@ -242,6 +262,39 @@ def month_formatter(lang: str):
     return FuncFormatter(label)
 
 
+def _register_fonts() -> None:
+    """Make the vendored Liberation Sans the one matplotlib draws with.
+
+    Safe to call repeatedly. Raises ``FileNotFoundError`` when a vendored TTF
+    is missing and ``RuntimeError`` when ``FONT_FAMILY`` still resolves to
+    another file.
+    """
+    from matplotlib import font_manager
+
+    paths = [FONT_DIR / name for name in FONT_FILES]
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"vendored font missing: {path}")
+    manager = font_manager.fontManager
+    known = {Path(entry.fname) for entry in manager.ttflist}
+    for path in paths:
+        if path not in known:
+            manager.addfont(path)
+    # WHY to the front: findfont keeps the first entry with the lowest score,
+    # so a system copy of the same family listed earlier would win the tie.
+    vendored = [e for e in manager.ttflist if Path(e.fname).parent == FONT_DIR]
+    others = [e for e in manager.ttflist if Path(e.fname).parent != FONT_DIR]
+    manager.ttflist = vendored + others
+    manager._findfont_cached.cache_clear()
+    for weight in ("normal", "bold"):
+        prop = font_manager.FontProperties(family=FONT_FAMILY, weight=weight)
+        found = Path(font_manager.findfont(prop, fallback_to_default=False))
+        if found.parent != FONT_DIR:
+            raise RuntimeError(
+                f"{FONT_FAMILY} ({weight}) resolves to {found}, not to {FONT_DIR}"
+            )
+
+
 def _figure(size: tuple[float, float], **kwargs):
     from matplotlib.figure import Figure
 
@@ -342,7 +395,7 @@ def _f1(study: Study, lang: str):
         [h.get_label() for h in handles],
         loc="outside lower center",
         ncols=2,
-        fontsize=6.5,
+        fontsize=FONT_SIZE,
     )
     return fig
 
@@ -449,14 +502,15 @@ def _f3(study: Study, lang: str):
         ax.set_ylim(bottom=0)
         # WHY below the axes: inside, the legend hides the curve's high ends
         # and sits on the shaded interval, which hides that patch.
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=6.5)
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=FONT_SIZE)
     return fig
 
 
 def render_figures(study: Study) -> dict[str, bytes]:
     """Every file of ``figure_files()``: ``F1_fit.png``, ..., ``F1_fit_es.pdf``.
 
-    Raises ``ImportError`` when matplotlib is not installed.
+    Raises ``ImportError`` when matplotlib is not installed and
+    ``FileNotFoundError`` when a vendored font file is missing.
     """
     import matplotlib
 
@@ -465,6 +519,7 @@ def render_figures(study: Study) -> dict[str, bytes]:
     with matplotlib.rc_context():
         matplotlib.rcdefaults()
         matplotlib.rcParams.update(RC)
+        _register_fonts()
         for lang in LANGUAGES:
             for name in FIGURES:
                 png, pdf = _save(builders[name](study, lang))

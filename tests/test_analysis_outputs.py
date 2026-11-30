@@ -9,10 +9,12 @@ import json
 import sys
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from smol_frontier import __version__
+from smol_frontier.analysis import figures
 from smol_frontier.analysis.figures import (
     APPROX_SUFFIX,
     FIGURES,
@@ -336,3 +338,57 @@ def test_month_labels_ignore_the_locale():
     x = mdates.date2num(date(2025, 1, 1))
     assert month_formatter("es")(x) == "ene\n2025"
     assert month_formatter("en")(x) == "Jan\n2025"
+
+
+def _built_figures(study) -> list:
+    """Every figure as built by ``render_figures``, before it is saved."""
+    import matplotlib
+
+    figures._register_fonts()
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        matplotlib.rcParams.update(figures.RC)
+        return [
+            builder(study, lang)
+            for lang in LANGUAGES
+            for builder in (figures._f1, figures._f2, figures._f3)
+        ]
+
+
+def test_figures_embed_liberation_sans(small_study):
+    files = render_figures(small_study)
+    assert b"LiberationSans" in files["F1_fit.pdf"]
+    assert b"DejaVu" not in files["F1_fit.pdf"]
+
+
+def test_vendored_font_wins_over_the_system_copy():
+    from matplotlib import font_manager
+
+    figures._register_fonts()
+    figures._register_fonts()  # safe to repeat
+    for weight in ("normal", "bold"):
+        prop = font_manager.FontProperties(family=figures.FONT_FAMILY, weight=weight)
+        found = font_manager.findfont(prop, fallback_to_default=False)
+        assert Path(found).parent == figures.FONT_DIR
+
+
+def test_missing_font_refuses_to_render(small_study, monkeypatch, tmp_path):
+    monkeypatch.setattr(figures, "FONT_DIR", tmp_path)
+    with pytest.raises(FileNotFoundError, match="LiberationSans-Regular.ttf"):
+        render_figures(small_study)
+
+
+def test_text_and_lines_meet_emas_minimums(small_study):
+    import matplotlib.lines
+    import matplotlib.text
+
+    for fig in _built_figures(small_study):
+        for text in fig.findobj(matplotlib.text.Text):
+            if text.get_text():
+                assert 8 <= text.get_fontsize() <= 12
+        for line in fig.findobj(matplotlib.lines.Line2D):
+            if line.get_visible() and line.get_linestyle() != "None":
+                assert line.get_linewidth() >= 0.3
+        w, h = fig.get_size_inches()
+        assert w * 25.4 == pytest.approx(174, abs=0.5)
+        assert h * 25.4 <= 234

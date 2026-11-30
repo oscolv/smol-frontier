@@ -67,6 +67,14 @@ The pipeline in order, one line per stage:
   and the refreshed SIH level record)
 - Experiments — `experiments/` (re-verification scripts + notes; per-scene
   outputs under `outputs/`)
+- Logistic growth study — `analysis/` (`logistic.py` the pure fit,
+  profile intervals and diagnostics; `outbreak_2024.py` the 2024 window
+  and study, and `growth_fit` for `series.json`; `outputs.py`;
+  `figures.py`, matplotlib from the `figures` extra) (`smolf analysis
+  logistic`; reads a verified publish and writes `logistic.json`, the
+  CSVs, F1–F3 as PNG and PDF, `README.txt`, `SHA256SUMS` to
+  `outputs/analysis/logistic_2024/`; outside the contract except
+  `growth_fit`, see `docs/method.md` §12)
 - Frontier verification layer + agent — plugs in after the corrected
   figures (change comparison, seasonal baseline, claim levels);
   NOT BUILT YET.
@@ -90,7 +98,8 @@ Method and design rules live in `docs/method.md` and `docs/decisions.md`.
   baseline for `smolf gate identity --baseline`), plus `gate_scenes.csv`.
 - `$SMOLF_DATA_DIR/` — when set (read at call time by `paths.py`), holds
   every write instead: `cache/`, `outputs/…` (same subfolders as above,
-  `outputs/downloads/`, `outputs/maps/` and `outputs/viewer/` included) and
+  `outputs/downloads/`, `outputs/maps/`, `outputs/viewer/` and
+  `outputs/analysis/` included) and
   `hydro/ENDHD.csv[.json]` (the refreshed SIH record; readers fall back to
   the committed copy until it exists). Other inputs stay in the checkout.
 
@@ -145,6 +154,13 @@ regression helper passes the day's water mirror, as `smolf classify` does:
 - `data/hydro/ENDHD.csv` sha256 `0bcfb0f0…` (committed refresh through
   2026-11-24; `tests/test_levels.py` checks this prefix and day); `stage_area_curve.csv` and
   `flood_stage.tif` are guarded by golden tests.
+
+Logistic study (2024 outbreak, run `20261119T200232`;
+`tests/test_outbreak_2024.py` guards them on the committed window,
+`tests/fixtures/logistic_2024_window.csv`):
+
+- n 17; r 0.04412 d⁻¹ (95 % CI 0.0364–0.0538); K 766.5 ha (650–947);
+  `series.json`'s `growth_fit` carries the same n, r, r interval and K.
 
 ## Glossary
 

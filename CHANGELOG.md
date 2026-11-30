@@ -10,6 +10,26 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `smolf analysis logistic`, the logistic growth study of the 2024
+  outbreak (issue #123). From a verified publish it writes
+  `logistic.json` (r, K, A0 with profile-likelihood intervals, fit
+  quality, forward check, diagnostics), `models.csv`, `robustness.csv`,
+  `profiles.csv`, `band.csv`, the article figures F1–F3 (PNG and PDF),
+  `README.txt` and `SHA256SUMS` to `outputs/analysis/logistic_2024/`,
+  outside the contract; byte-identical from the same publish. The
+  figures need the optional `figures` extra (`uv sync --extra figures`);
+  without it the command exits 5. Method in `docs/method.md` §12,
+  decisions in `docs/decisions.md` §21.
+- Contract 3.5.0: `series.json` gains `growth_fit`, required and
+  nullable: the logistic growth rate r of the 2024 outbreak with its
+  95 % interval, the doubling time, n, the window, the RMSE and K (for
+  reference only) (issue #121). A 3.4 schema ignores it. Consumers that
+  validate must bump their schema copy; `smolf export` and `smolf
+  analysis logistic` refuse a 3.4.0 publish, so re-run `smolf publish`
+  after upgrading.
+
 ## [0.15.0] - 2026-11-28
 
 Contract: schema 3.4.0, unchanged.

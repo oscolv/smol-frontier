@@ -362,10 +362,10 @@ latest scene, `map/<date>_<item_id>.raw.png` and `.png` for the example
 scene (PNG only, on the latest `map.png` grid, re-classified with the
 latest map's checks), and the integrity index `publish.json`. Field by field:
 `docs/contract.md`; schemas: `src/smol_frontier/schemas/`
-(`SCHEMA_VERSION = "3.4.0"`, written exactly; each schema accepts any
+(`SCHEMA_VERSION = "3.5.0"`, written exactly; each schema accepts any
 `3.x.y`, and only a new optional field, a change in how a photo is
-rendered, or a required field older minor schemas ignore (3.3.0, 3.4.0)
-is a minor change — see the
+rendered, or a required field older minor schemas ignore (3.3.0, 3.4.0,
+3.5.0) is a minor change — see the
 versioning rules in `docs/contract.md`). Scene records are sorted by date,
 then requested item id. Figures are copied from the run rows and rounded
 like `series.csv` (2 decimals; fractions 4); nothing is filtered. Each
@@ -399,7 +399,11 @@ committed curve as `hydro.curve.load_curve()` reads it, never refitted:
 parallel `stage_m` (3 decimals) and `area_ha`, `area_ha_p2_5`,
 `area_ha_p97_5` arrays (km² × 100, 2 decimals), the grid's first and last
 stage, the `CURVE_ANCHORS` level–volume points with their source, and the
-file's sha256.
+file's sha256. `series.json`'s `growth_fit`
+(`analysis.outbreak_2024.growth_fit()`) is the main fit of §12 computed
+from the same file's `scenes`: r with its profile interval, the doubling
+time, K, the RMSE, n and the window, or `null` when the window holds
+fewer than 8 `FULL` scenes or the fit fails.
 
 Runs do not persist class maps, so the latest scene is re-classified from
 the scene cache after its sha256 matches the record's `cache_sha256` (a
@@ -446,3 +450,184 @@ the re-classified 10 m map (41 768 in the warped corrected PNG).
 Sources: `tests/test_publish.py` (fixture run end to end, refusals,
 schema negatives, guard, class-5 mask); `tests/test_publish_regression.py`
 (cache-gated control scenes); `tests/test_contract_doc.py`.
+
+## 12. Logistic growth study (`analysis/`, `smolf analysis logistic`)
+
+How fast the 2024 water-hyacinth outbreak grew, as a reproducible fit
+with its uncertainty, the alternatives it was compared with, robustness
+checks and the article figures (issue #123). The study reads a verified
+publish and computes nothing the publish does not hold: same
+`series.json` in, same bytes out. Written so the article's Methods can
+be adapted from it; the choices are argued in `docs/decisions.md` §21.
+
+**Data and selection** (`analysis/outbreak_2024.py`). The fitted figure
+is `hyacinth_corrected_ha` (`COLUMN`), the public one. Only `FULL`
+scenes enter (`display_status`, §11: quality GOOD and `valid_frac` ≥
+0.95); `LOWER_BOUND` and `HIDDEN` scenes undercount the mat under cloud
+and are drawn in F1 as lower bounds, never fitted. The window runs from
+`WINDOW_START = 2024-07-29` to `WINDOW_END = 2025-01-15`, both
+inclusive, with t in days and t = 0 at the start:
+
+- Start: the first scene after the reservoir refilled in the 2024 rainy
+  season. The level rose from 2004.60 m (2024-06-09, EXPOSED_BED) to
+  2018.20 m, and 2024-07-29 is the first scene of the season whose raw
+  and corrected hyacinth agree (23.05 ha): the exposed-bed correction
+  removes nothing from then on.
+- End: the last scene of the first plateau (740.70 ha), before the
+  late-January 2025 drop (595.44 ha on 2025-01-25, 568.19 ha on
+  2025-01-30). It closes the first growth cycle; the drop is not
+  modelled as an intervention, the window just ends.
+
+On run `20261119T200232` this gives n = 17 FULL scenes (4 HIDDEN scenes
+in the window are left out). In the window the corrected and raw figures
+differ only on 2024-12-26 (−6.68 ha); the raw column gives r 0.04408,
+K 767.6. The 2024-12-11 scene (428.97 ha, FULL, `valid_frac` 0.9988), a
+one-day dip, stays in: PlanetScope confirms it independently on the
+same day (452.62 ha). Dropping it is a robustness case. Fewer than
+`MIN_SCENES = 8` FULL scenes in the window refuse the study (exit 3).
+
+**Model** (`analysis/logistic.py`). A(t) = K / (1 + ((K − A0)/A0)·e^(−r t)),
+with the intrinsic growth rate r (d⁻¹), the plateau K (ha) and the
+area A0 at t = 0 (ha) all free. Errors are multiplicative (log-normal):
+the residual is ln A_model − ln A_obs and the fit minimises their sum of
+squares (SSR). Additive errors (A_model − A_obs) are fitted only for
+comparison.
+
+**Estimation.** `scipy.optimize.least_squares` within the bounds
+r ∈ [1e-4, 1], K ∈ [50, 3000], A0 ∈ [0.1, 1000] (`R_BOUNDS`,
+`K_BOUNDS`, `A0_BOUNDS`), from each of the 27 points of a deterministic
+multistart grid (`R_STARTS` 0.01, 0.03, 0.1 × `K_STARTS` 500, 1000,
+2000 × `A0_STARTS` 1, 10, 100, in that order; a fixed parameter's starts
+are dropped), with `xtol = ftol = gtol = 1e-15` and `max_nfev = 20000`.
+The lowest objective wins. A start that does not converge is skipped;
+the fit fails (exit 4) when no start converges or when the best fit
+sits on a bound of a free parameter (within 1e-6 relative). The fit is
+never reported from a bound.
+
+**Likelihood and AICc.** ℓ = −n/2·(ln(2π·SSR/n) + 1), the Gaussian
+log-likelihood at the profiled variance. For log errors the Jacobian
+term −Σ ln A_obs is added, so log and additive likelihoods are on the
+same scale (the hectares) and their AICc compare. AICc =
+−2ℓ + 2k + 2k(k + 1)/(n − k − 1), with k = free parameters + 1 (σ).
+
+**Profile-likelihood intervals.** For r (and K on the main fit) the
+parameter is held at each trial value and the others refitted from the
+grid. The deviance n·ln(SSR_fixed / SSR_min) is compared with the
+F-based cut-off n·ln(1 + F₀.₉₅(1, n − p)/(n − p)), p the free
+parameters of the profiled model: 4.830 for n = 17, p = 3. Each bound
+is bracketed by multiplicative steps of 10 % from the estimate
+(`PROFILE_STEP`) and solved with `brentq` (`xtol` 1e-10), not
+interpolated on a grid. A side whose profile reaches the parameter bound
+without crossing, or whose refit fails, is reported `null`: the interval
+is open on that side, never a number. The doubling time is ln 2 / r, and
+its interval is ln 2 over the r interval, swapped. For the K-fixed
+models the r interval is conditional on that K (p = 2, cut-off for
+n − 2); for the robust losses it profiles the robust objective instead
+of the SSR, so it is approximate.
+
+**Goodness of fit, in hectares.** RMSE of A_model − A_obs; R² = 1 −
+SSR/SST on the hectares; leave-one-out RMSE, each scene predicted by a
+refit (same grid and settings) without it.
+
+**Forward validation.** The model is refitted to the scenes up to
+`FORWARD_CUT = 2024-11-21` and predicts the 8 later ones; reported as
+the bias mean(pred − obs), its standard error std(ddof = 1)/√8 and the
+RMSE. It asks whether the rise alone foresees the plateau.
+
+**Residual diagnostics** (log scale): Durbin–Watson (autocorrelation of
+successive residuals) and Shapiro–Wilk (normality), the latter also
+without 2024-12-11.
+
+**Bootstrap band (F1).** Residual bootstrap in log space: B = 2000
+replicates (`BOOTSTRAP_B`) drawn with `numpy.random.default_rng(20241216)`
+(`BOOTSTRAP_SEED`), each A_model·exp(−e*) refitted once from the main
+fit; the band is the pointwise 2.5–97.5 percentiles of the refitted
+curves on every day of the window. Failed refits are dropped and
+counted in `logistic.json`.
+
+**Results on run `20261119T200232`** (guarded by
+`tests/test_outbreak_2024.py` on the committed 21-scene window,
+`tests/fixtures/logistic_2024_window.csv`):
+
+| Quantity | Value |
+|---|---|
+| n | 17 |
+| r | 0.04412 d⁻¹ (95 % CI 0.03641–0.05382) |
+| Doubling time | 15.71 d (12.88–19.04) |
+| K | 766.48 ha (650.24–946.54) |
+| A0 | 22.513 ha |
+| RMSE | 92.46 ha |
+| R² | 0.8912 |
+| LOO-RMSE | 105.6 ha |
+| AICc | 198.672 |
+
+Model comparison (sensitivity only; the main specification does not
+change):
+
+| Model | r | K (ha) | ΔAICc | LOO-RMSE (ha) | Forward bias ± SE / RMSE (ha, n = 8) |
+|---|---|---|---|---|---|
+| `k_free_log` (main) | 0.04412 | 766.48 | 1.47 | 105.6 | −44.9 ± 47.3 / 133.0 |
+| `k_free_additive` | 0.04303 | 792.88 | 16.02 | 106.7 | +190.3 ± 67.5 / 261.0 |
+| `k_fixed_866_42` (episode maximum, 2024-12-16) | 0.04040 | 866.42 | 0.00 | 101.1 | +40.4 ± 48.9 / 135.6 |
+| `k_fixed_889_34` (2025-12-21, a later season) | 0.03968 | 889.34 | 0.78 | 103.9 | +53.6 ± 49.4 / 141.1 |
+
+Robustness (`ROBUST_F_SCALE = 0.15` in ln A, about the scatter of a
+normal scene):
+
+| Case | r | K (ha) |
+|---|---|---|
+| `huber_0_15` (Huber loss) | 0.04203 | 826.0 |
+| `cauchy_0_15` (Cauchy loss) | 0.04121 | 847.1 |
+| `without_2024_12_11` | 0.04304 | 825.4 |
+
+Durbin–Watson 2.66; Shapiro–Wilk p 0.041, 0.623 without 2024-12-11, so
+the non-normality comes from that one scene.
+
+Reading them: log errors beat additive errors by ΔAICc ≈ 16. Neither
+AICc (all K choices in 650–950 ha within ΔAICc < 2) nor the forward
+check (biases of opposite sign, overlapping errors) separates K free
+from K fixed. r is robust, 0.039–0.044 d⁻¹ across every specification,
+while K is weakly identified: 766–889 ha across the alternatives above
+(the error model, the fixed K and the scenes kept). K is the plateau the
+curve tends to, not the highest scene; single scenes scatter about
+±90 ha around it (the RMSE), so peaks of 806–866 ha above a fitted
+766 ha are expected. That is why the contract publishes r and carries K
+for reference only (`docs/contract.md`, `growth_fit`).
+
+**Figures** (`analysis/figures.py`, the `figures` extra: `uv sync
+--extra figures`; without matplotlib the command exits 5). Each is a
+300 dpi PNG and a PDF, every label and value read from the study:
+
+- F1, the fit on linear and log axes: FULL scenes filled, non-FULL
+  scenes in the plotted range as open triangles ("lower bound, not
+  fitted"), the main curve with its bootstrap band, the additive and
+  K-fixed curves thin as sensitivity, the window shaded; the legend
+  states r, K, RMSE and n.
+- F2, robustness of r: a forest plot of r with its 95 % interval for
+  every model and robustness case, the main fit highlighted.
+- F3, the profiles of r and K with the cut-off and the interval marked,
+  866.42 and 889.34 ha marked on the K profile.
+
+**Outputs.** `smolf analysis logistic [--run <id>] [--from <publish>]
+[--out <dir>]` writes `outputs/analysis/logistic_2024/` (or
+`$SMOLF_DATA_DIR/outputs/analysis/logistic_2024/`): `logistic.json`
+(the main fit, intervals, cut-off, goodness of fit, forward check,
+diagnostics, bootstrap settings, the publish's `series.json` sha256 and
+smolf version), `models.csv`, `robustness.csv`, `profiles.csv` (81
+values of each profile), `band.csv` (fit and band per day of the
+window), `F1_fit`, `F2_robustness_r`, `F3_profiles` (`.png`, `.pdf`),
+`README.txt` and `SHA256SUMS`. Numbers are written with fixed rounding
+and the figures without timestamps, so the same publish gives
+byte-identical files. The publish is verified like `smolf export
+series-csv` (exit 2 when it cannot be, when `--run` is not its run or
+`--out` is unusable); exit 3 too few scenes, 4 a required fit failed, 5
+matplotlib missing; a refusal writes nothing. The outputs are research
+material outside the contract (`docs/downloads.md`); only `growth_fit`
+in `series.json` is contract (§11).
+
+Sources: `tests/test_logistic.py` (synthetic recovery, noiseless fit,
+profile crossings and open sides, the Jacobian term),
+`tests/test_outbreak_2024.py` (golden control values),
+`tests/test_analysis_outputs.py` (determinism, figures),
+`tests/test_analysis_cli.py` (exit codes); `tests/test_publish.py`
+(`growth_fit`).

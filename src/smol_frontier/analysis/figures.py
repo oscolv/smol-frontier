@@ -1,17 +1,19 @@
 """Article figures of the 2024 logistic study (issue #123): F1, F2, F3.
 
 Every label and value is read from the ``Study``; nothing is typed in. Each
-figure is returned, in English and in Spanish, as the bytes of a 300 dpi PNG
-and a PDF. The same study on the same platform with the locked environment
-(uv.lock) gives byte-identical files; on another platform figure bytes may
-differ. matplotlib is an optional dependency (the
-``figures`` extra): it is imported only when ``render_figures`` runs, so the
-rest of the package works without it.
+figure is returned, in English and in Spanish, as the bytes of an EPS, a
+600 dpi TIFF and a PDF. The same study on the same platform with the locked
+environment (uv.lock) gives byte-identical files; on another platform figure
+bytes may differ. matplotlib is an optional dependency (the ``figures``
+extra): it is imported only when ``render_figures`` runs, so the rest of the
+package works without it.
 """
 
 from __future__ import annotations
 
 import io
+import os
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -41,9 +43,19 @@ FIGURES = ("F1_fit", "F2_robustness_r", "F3_profiles")
 LANGUAGES = ("en", "es")
 _SUFFIX = {"en": "", "es": "_es"}
 
-# Raster resolution. WHY: 300 dpi is the minimum most journals ask for in
-# line art with shading; the PDF is the vector version of the same figure.
-DPI = 300
+# File formats of every figure. WHY: Environmental Monitoring and Assessment
+# (EMAS) takes vector art as EPS or PDF and raster art as TIFF; the EPS and
+# the PDF are the vector versions, the TIFF the raster one.
+FORMATS = ("eps", "tif", "pdf")
+
+# Raster resolution of the TIFF. WHY: the figures mix lines and text with
+# shaded areas, "combination art" in EMAS's terms, which needs at least
+# 600 dpi at final size.
+DPI = 600
+
+# Compression of the TIFF. WHY: LZW is lossless and every TIFF reader
+# decodes it; uncompressed, a 600 dpi full-width figure weighs ~30 MB.
+TIFF_COMPRESSION = "tiff_lzw"
 
 # Figure sizes in inches. WHY: 6.85 in (174 mm) is the full-width figure of
 # Environmental Monitoring and Assessment (EMAS), whose page allows at most
@@ -90,8 +102,17 @@ RC = {
 
 # Metadata written into the files. WHY: matplotlib stamps its version and the
 # wall-clock date by default; dropping them makes the bytes reproducible.
+# The PostScript backend cannot drop its %%Creator line (None is written as
+# "None"), so the EPS names smolf without a version. PNG_METADATA covers the
+# intermediate PNG the TIFF is made from (see _tiff).
 PNG_METADATA = {"Software": None}
 PDF_METADATA = {"CreationDate": None, "Producer": None, "Creator": None}
+EPS_METADATA = {"Creator": "smolf"}
+
+# Fixed epoch for the EPS %%CreationDate. WHY: matplotlib's PostScript
+# backend stamps the wall-clock time unless SOURCE_DATE_EPOCH is set
+# (reproducible-builds.org); 0 is the conventional reproducible value.
+SOURCE_DATE_EPOCH = "0"
 
 # Colours (light-mode categorical slots of a colour-blind-checked palette).
 # WHY: the main fit carries the blue; sensitivity curves also differ by line
@@ -106,12 +127,21 @@ SENSITIVITY = ("#f47230", "#00a888", "#d28e05")
 SENSITIVITY_STYLES = ("--", ":", "-.")
 WINDOW_SHADE = "#efefef"
 
-# Label of the scenes drawn but not fitted (issue #123, F1).
-EXCLUDED_LABEL = "lower bound, not fitted"
+# Label of the scenes drawn but not fitted (issue #123, F1). WHY not "lower
+# bound": the window's non-FULL scenes are HIDDEN (DOUBTFUL light), not
+# LOWER_BOUND (author, 2026-11-30).
+EXCLUDED_LABEL = "excluded (doubtful light), not fitted"
 # Suffix of F2 rows fitted with a robust loss. WHY: their r interval profiles
 # the robust objective, not a likelihood, so its coverage is approximate; a
 # least-squares fit (even on fewer scenes) has an exact profile interval.
 APPROX_SUFFIX = " (approx. CI)"
+
+# Panel labels and where they sit, in axes coordinates. WHY: EMAS asks for
+# lower-case letters in parentheses on multi-part figures; just above the
+# top-left corner of each panel, clear of the y-axis label. The letters are
+# the same in every language.
+PANEL_LABELS = ("(a)", "(b)")
+PANEL_LABEL_XY = (-0.12, 1.02)
 
 # Why each K-fixed value was chosen, in K_FIXED order (see outbreak_2024).
 _K_FIXED_REASONS = ("episode maximum", "later season")
@@ -205,7 +235,7 @@ MONTHS_ES = (
 TEXT_ES = {
     "row_labels": ROW_LABELS_ES,
     "approx": " (IC aprox.)",
-    "excluded": "cota inferior, no ajustada",
+    "excluded": "excluida (luz dudosa), no ajustada",
     "months": MONTHS_ES,
     "window": "ventana ajustada",
     "band": "banda bootstrap al {level}",
@@ -229,12 +259,12 @@ TEXT = {"en": TEXT_EN, "es": TEXT_ES}
 
 
 def figure_files() -> tuple[str, ...]:
-    """Every figure file name: each of FIGURES per language, PNG and PDF."""
+    """Every figure file name: each of FIGURES per language, in each of FORMATS."""
     return tuple(
         f"{name}{_SUFFIX[lang]}.{ext}"
         for lang in LANGUAGES
         for name in FIGURES
-        for ext in ("png", "pdf")
+        for ext in FORMATS
     )
 
 
@@ -301,11 +331,56 @@ def _figure(size: tuple[float, float], **kwargs):
     return Figure(figsize=size, layout="constrained", **kwargs)
 
 
-def _save(fig) -> tuple[bytes, bytes]:
-    png, pdf = io.BytesIO(), io.BytesIO()
-    fig.savefig(png, format="png", dpi=DPI, metadata=PNG_METADATA)
+def _label_panels(axes) -> None:
+    for ax, label in zip(axes, PANEL_LABELS, strict=True):
+        ax.text(
+            *PANEL_LABEL_XY,
+            label,
+            transform=ax.transAxes,
+            fontweight="bold",
+            va="bottom",
+        )
+
+
+@contextmanager
+def _fixed_creation_date():
+    """Set SOURCE_DATE_EPOCH for the block and restore the caller's value."""
+    before = os.environ.get("SOURCE_DATE_EPOCH")
+    os.environ["SOURCE_DATE_EPOCH"] = SOURCE_DATE_EPOCH
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ["SOURCE_DATE_EPOCH"]
+        else:
+            os.environ["SOURCE_DATE_EPOCH"] = before
+
+
+def _tiff(fig) -> bytes:
+    """The figure as an RGB, LZW-compressed TIFF at DPI.
+
+    WHY through a PNG: matplotlib writes TIFF as RGBA; EMAS wants no alpha
+    channel, so the white-faced (opaque) render is converted to RGB.
+    """
+    from PIL import Image
+
+    png = io.BytesIO()
+    fig.savefig(png, format="png", dpi=DPI, facecolor="white", metadata=PNG_METADATA)
+    png.seek(0)
+    tif = io.BytesIO()
+    with Image.open(png) as im:
+        im.convert("RGB").save(
+            tif, format="TIFF", dpi=(DPI, DPI), compression=TIFF_COMPRESSION
+        )
+    return tif.getvalue()
+
+
+def _save(fig) -> dict[str, bytes]:
+    """The figure's bytes in each of FORMATS, keyed by extension."""
+    eps, pdf = io.BytesIO(), io.BytesIO()
+    fig.savefig(eps, format="eps", metadata=EPS_METADATA)
     fig.savefig(pdf, format="pdf", dpi=DPI, metadata=PDF_METADATA)
-    return png.getvalue(), pdf.getvalue()
+    return {"eps": eps.getvalue(), "tif": _tiff(fig), "pdf": pdf.getvalue()}
 
 
 def _dates(days: np.ndarray) -> list:
@@ -390,6 +465,7 @@ def _f1(study: Study, lang: str):
         ax.xaxis.set_major_formatter(month_formatter(lang))
         ax.set_ylabel(text["area_axis"].format(scale=text[scale]))
     axes[0].set_ylim(bottom=0)
+    _label_panels(axes)
     fig.legend(
         handles,
         [h.get_label() for h in handles],
@@ -503,11 +579,12 @@ def _f3(study: Study, lang: str):
         # WHY below the axes: inside, the legend hides the curve's high ends
         # and sits on the shaded interval, which hides that patch.
         ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=FONT_SIZE)
+    _label_panels(axes)
     return fig
 
 
 def render_figures(study: Study) -> dict[str, bytes]:
-    """Every file of ``figure_files()``: ``F1_fit.png``, ..., ``F1_fit_es.pdf``.
+    """Every file of ``figure_files()``: ``F1_fit.eps``, ..., ``F3_profiles_es.pdf``.
 
     Raises ``ImportError`` when matplotlib is not installed and
     ``FileNotFoundError`` when a vendored font file is missing.
@@ -516,14 +593,13 @@ def render_figures(study: Study) -> dict[str, bytes]:
 
     builders = {"F1_fit": _f1, "F2_robustness_r": _f2, "F3_profiles": _f3}
     files: dict[str, bytes] = {}
-    with matplotlib.rc_context():
+    with matplotlib.rc_context(), _fixed_creation_date():
         matplotlib.rcdefaults()
         matplotlib.rcParams.update(RC)
         _register_fonts()
         for lang in LANGUAGES:
             for name in FIGURES:
-                png, pdf = _save(builders[name](study, lang))
                 stem = f"{name}{_SUFFIX[lang]}"
-                files[f"{stem}.png"] = png
-                files[f"{stem}.pdf"] = pdf
+                for ext, data in _save(builders[name](study, lang)).items():
+                    files[f"{stem}.{ext}"] = data
     return files

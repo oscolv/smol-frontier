@@ -148,9 +148,9 @@ _FILE_NOTES = {
         "The main fitted curve and its 95 % residual-bootstrap band, one row "
         "per day of the window (day 0 is the window start)."
     ),
-    "F1_fit.png": "F1: the fit on linear and log axes (300 dpi; .pdf vector).",
-    "F2_robustness_r.png": "F2: r with its 95 % interval for every model and case.",
-    "F3_profiles.png": "F3: the profile deviance of r and K with the cut-off.",
+    "F1_fit.eps": "F1: the fit on linear and log axes (EPS vector).",
+    "F2_robustness_r.eps": "F2: r with its 95 % interval for every model and case.",
+    "F3_profiles.eps": "F3: the profile deviance of r and K with the cut-off.",
     "SHA256SUMS": "Checksums of every other file: run `sha256sum -c SHA256SUMS`.",
 }
 
@@ -321,18 +321,19 @@ def _readme(
     )
     notes = []
     for name in sorted(ANALYSIS_FILES - {"README.txt"}):
-        if name.endswith((".pdf", "_es.png")):
+        if name.endswith((".tif", ".pdf", "_es.eps")):
             continue
         notes.append(_wrap(f"{name}: {_FILE_NOTES[name]}", "- ", "  "))
-    spanish = sorted(n for n in ANALYSIS_FILES if n.endswith("_es.png"))
+    spanish = sorted(n for n in ANALYSIS_FILES if n.endswith("_es.eps"))
     notes.append(
         _wrap(
-            f"{', '.join(spanish)}: the same figures with Spanish labels "
-            "(.pdf vector).",
+            f"{', '.join(spanish)}: the same figures with Spanish labels.",
             "- ",
             "  ",
         )
     )
+    tifs = sorted(n for n in ANALYSIS_FILES if n.endswith(".tif"))
+    notes.append(_wrap(f"{', '.join(tifs)}: the figures as 600 dpi TIFF.", "- ", "  "))
     pdfs = sorted(n for n in ANALYSIS_FILES if n.endswith(".pdf"))
     notes.append(_wrap(f"{', '.join(pdfs)}: the figures as PDF.", "- ", "  "))
     provenance = "\n".join(

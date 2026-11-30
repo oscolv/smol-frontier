@@ -18,6 +18,7 @@ from smol_frontier.analysis import figures
 from smol_frontier.analysis.figures import (
     APPROX_SUFFIX,
     FIGURES,
+    FORMATS,
     LANGUAGES,
     ROW_LABELS,
     ROW_LABELS_ES,
@@ -71,7 +72,7 @@ def test_study_files_are_deterministic(small_study, doc, files):
 
 def test_study_files_are_exactly_the_analysis_files(files):
     assert set(files) == ANALYSIS_FILES
-    assert {f"{n}.{e}" for n in FIGURES for e in ("png", "pdf")} <= ANALYSIS_FILES
+    assert {f"{n}.{e}" for n in FIGURES for e in FORMATS} <= ANALYSIS_FILES
 
 
 def test_logistic_json_reads_the_study(small_study, files):
@@ -243,15 +244,22 @@ def test_only_robust_losses_have_approximate_intervals(small_study):
 
 
 def test_figures_are_written_and_readable(small_study):
+    from PIL import Image
+
     files = render_figures(small_study)
-    assert len(files) == 12
+    assert FORMATS == ("eps", "tif", "pdf")
+    assert len(files) == 18
     assert set(files) == set(figure_files())
     assert LANGUAGES == ("en", "es")
     for name in FIGURES:
         for stem in (name, f"{name}_es"):
-            assert files[f"{stem}.png"].startswith(b"\x89PNG")
+            assert files[f"{stem}.eps"].startswith(b"%!PS-Adobe")
             assert files[f"{stem}.pdf"].startswith(b"%PDF")
-    assert render_figures(small_study) == files  # byte-identical
+            with Image.open(io.BytesIO(files[f"{stem}.tif"])) as im:
+                assert im.format == "TIFF"
+                assert im.mode == "RGB"
+                assert im.info["dpi"] == pytest.approx((600, 600))
+    assert render_figures(small_study) == files  # byte-identical, EPS and TIFF too
 
 
 def test_figures_draw_open_bounds(small_study):
@@ -261,7 +269,13 @@ def test_figures_draw_open_bounds(small_study):
         small_study,
         robustness=[replace(row, r_ci=(None, None)), *small_study.robustness[1:]],
     )
-    assert set(render_figures(open_k)) == set(render_figures(open_r))
+    baseline = render_figures(small_study)
+    k_files = render_figures(open_k)
+    r_files = render_figures(open_r)
+    assert set(k_files) == set(r_files) == set(baseline)
+    # An open K bound changes F3; an open robustness r interval changes F2.
+    assert k_files["F3_profiles.eps"] != baseline["F3_profiles.eps"]
+    assert r_files["F2_robustness_r.eps"] != baseline["F2_robustness_r.eps"]
 
 
 def test_render_figures_needs_matplotlib(small_study, monkeypatch):
@@ -329,7 +343,7 @@ def test_spanish_text_covers_every_english_key():
 
 def test_spanish_figures_differ_from_english(small_study):
     files = render_figures(small_study)
-    assert files["F1_fit_es.png"] != files["F1_fit.png"]
+    assert files["F1_fit_es.eps"] != files["F1_fit.eps"]
 
 
 def test_month_labels_ignore_the_locale():
@@ -392,3 +406,25 @@ def test_text_and_lines_meet_emas_minimums(small_study):
         w, h = fig.get_size_inches()
         assert w * 25.4 == pytest.approx(174, abs=0.5)
         assert h * 25.4 <= 234
+
+
+def test_panels_are_labelled(small_study):
+    import matplotlib
+
+    figures._register_fonts()
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        matplotlib.rcParams.update(figures.RC)
+        built = [
+            builder(small_study, lang)
+            for lang in LANGUAGES
+            for builder in (figures._f1, figures._f3)
+        ]
+    for fig in built:
+        per_panel = [[t.get_text() for t in ax.texts] for ax in fig.axes]
+        assert per_panel == [["(a)"], ["(b)"]]
+
+
+def test_excluded_scenes_are_not_called_lower_bounds():
+    assert TEXT_EN["excluded"] == "excluded (doubtful light), not fitted"
+    assert TEXT_ES["excluded"] == "excluida (luz dudosa), no ajustada"

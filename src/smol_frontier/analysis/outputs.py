@@ -10,14 +10,17 @@ series give the same bytes.
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import importlib.util
 import json
 import math
+import platform
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 from smol_frontier import __version__, paths
-from smol_frontier.analysis.figures import FIGURES, render_figures
+from smol_frontier.analysis.figures import figure_files, render_figures
 from smol_frontier.analysis.logistic import Fit, profile_cutoff
 from smol_frontier.analysis.outbreak_2024 import (
     BOOTSTRAP_B,
@@ -63,7 +66,7 @@ ANALYSIS_FILES = frozenset(
         "band.csv",
         "README.txt",
         "SHA256SUMS",
-        *(f"{name}.{ext}" for name in FIGURES for ext in ("png", "pdf")),
+        *figure_files(),
     }
 )
 
@@ -167,9 +170,29 @@ def _interval(ci: tuple[float | None, float | None], decimals: int) -> dict:
     }
 
 
-def _logistic_json(study: Study, series_doc: dict, series_json_sha256: str) -> bytes:
+def _environment() -> dict[str, str]:
+    """The interpreter, numeric libraries and platform the files were made on.
+
+    WHY: byte identity holds on the same platform with the locked
+    environment; this records which one.
+    """
+    versions = {
+        name: importlib.metadata.version(name)
+        for name in ("numpy", "scipy", "matplotlib")
+    }
+    return {
+        "python": platform.python_version(),
+        **versions,
+        "platform": f"{sys.platform}-{platform.machine()}",
+    }
+
+
+def _logistic_json(
+    study: Study, series_doc: dict, series_json_sha256: str, environment: dict
+) -> bytes:
     main, forward = study.main, study.forward
     document = {
+        "environment": environment,
         **fit_summary(study.window.t.size, main, study.r_ci, study.rmse),
         "run_id": series_doc["run_id"],
         "series_sha256": series_doc["series_sha256"],
@@ -278,7 +301,9 @@ def _band_csv(study: Study) -> bytes:
     return _csv(BAND_COLUMNS, rows)
 
 
-def _readme(study: Study, series_doc: dict, series_json_sha256: str) -> bytes:
+def _readme(
+    study: Study, series_doc: dict, series_json_sha256: str, environment: dict
+) -> bytes:
     """README.txt. WHY the year from the last scene: no wall clock."""
     run_id = series_doc["run_id"]
     year = max(scene["date"] for scene in series_doc["scenes"])[:4]
@@ -293,9 +318,18 @@ def _readme(study: Study, series_doc: dict, series_json_sha256: str) -> bytes:
     )
     notes = []
     for name in sorted(ANALYSIS_FILES - {"README.txt"}):
-        if name.endswith(".pdf"):
+        if name.endswith((".pdf", "_es.png")):
             continue
         notes.append(_wrap(f"{name}: {_FILE_NOTES[name]}", "- ", "  "))
+    spanish = sorted(n for n in ANALYSIS_FILES if n.endswith("_es.png"))
+    notes.append(
+        _wrap(
+            f"{', '.join(spanish)}: the same figures with Spanish labels "
+            "(.pdf vector).",
+            "- ",
+            "  ",
+        )
+    )
     pdfs = sorted(n for n in ANALYSIS_FILES if n.endswith(".pdf"))
     notes.append(_wrap(f"{', '.join(pdfs)}: the figures as PDF.", "- ", "  "))
     provenance = "\n".join(
@@ -308,6 +342,12 @@ def _readme(study: Study, series_doc: dict, series_json_sha256: str) -> bytes:
             f"  {series_json_sha256}",
             f"analysed by smolf: {__version__}",
             f"bootstrap: B = {study.bootstrap_b}, seed {BOOTSTRAP_SEED}",
+            _wrap(
+                f"environment: Python {environment['python']}, numpy "
+                f"{environment['numpy']}, scipy {environment['scipy']}, "
+                f"matplotlib {environment['matplotlib']} on "
+                f"{environment['platform']}"
+            ),
         ]
     )
     rerun = "\n\n".join(
@@ -363,14 +403,17 @@ def study_files(
     ``series_json_sha256`` the hash of its bytes. Raises ``ImportError``
     when matplotlib (the ``figures`` extra) is not installed.
     """
+    environment = _environment()
     files = {
-        "logistic.json": _logistic_json(study, series_doc, series_json_sha256),
+        "logistic.json": _logistic_json(
+            study, series_doc, series_json_sha256, environment
+        ),
         "models.csv": _models_csv(study),
         "robustness.csv": _robustness_csv(study),
         "profiles.csv": _profiles_csv(study),
         "band.csv": _band_csv(study),
         **render_figures(study),
-        "README.txt": _readme(study, series_doc, series_json_sha256),
+        "README.txt": _readme(study, series_doc, series_json_sha256, environment),
     }
     files["SHA256SUMS"] = _sha256sums(files)
     return files

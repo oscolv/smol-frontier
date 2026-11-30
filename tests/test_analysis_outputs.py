@@ -8,6 +8,7 @@ import io
 import json
 import sys
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
@@ -15,8 +16,14 @@ from smol_frontier import __version__
 from smol_frontier.analysis.figures import (
     APPROX_SUFFIX,
     FIGURES,
+    LANGUAGES,
     ROW_LABELS,
+    ROW_LABELS_ES,
+    TEXT_EN,
+    TEXT_ES,
+    figure_files,
     is_approximate,
+    month_formatter,
     render_figures,
 )
 from smol_frontier.analysis.logistic import profile_cutoff
@@ -210,7 +217,11 @@ def test_csv_a0_has_three_decimals(files):
 def test_every_row_has_a_readable_label(small_study):
     names = [m.name for m in small_study.models]
     names += [r.name for r in small_study.robustness]
-    assert set(names) == set(ROW_LABELS)
+    assert set(names) == set(ROW_LABELS) == set(ROW_LABELS_ES)
+    assert ROW_LABELS_ES["without_2024_12_11"] == "Sin 2024-12-11"
+    assert all(
+        "_" not in label.replace("f_scale", "") for label in ROW_LABELS_ES.values()
+    )
     assert ROW_LABELS["k_fixed_866_42"] == "K fixed at 866.42 ha (episode maximum)"
     assert ROW_LABELS["k_fixed_889_34"] == "K fixed at 889.34 ha (later season)"
     assert ROW_LABELS["huber_0_15"] == "Huber loss, f_scale 0.15"
@@ -231,10 +242,13 @@ def test_only_robust_losses_have_approximate_intervals(small_study):
 
 def test_figures_are_written_and_readable(small_study):
     files = render_figures(small_study)
-    assert set(files) == {f"{n}.{e}" for n in FIGURES for e in ("png", "pdf")}
+    assert len(files) == 12
+    assert set(files) == set(figure_files())
+    assert LANGUAGES == ("en", "es")
     for name in FIGURES:
-        assert files[f"{name}.png"].startswith(b"\x89PNG")
-        assert files[f"{name}.pdf"].startswith(b"%PDF")
+        for stem in (name, f"{name}_es"):
+            assert files[f"{stem}.png"].startswith(b"\x89PNG")
+            assert files[f"{stem}.pdf"].startswith(b"%PDF")
     assert render_figures(small_study) == files  # byte-identical
 
 
@@ -294,3 +308,31 @@ def test_render_figures_keeps_the_host_backend(small_study):
         assert matplotlib.get_backend() == "svg"
     finally:
         matplotlib.use(before)
+
+
+def test_logistic_json_records_the_environment(files):
+    import numpy as np
+
+    environment = json.loads(files["logistic.json"])["environment"]
+    assert set(environment) == {"python", "numpy", "scipy", "matplotlib", "platform"}
+    assert environment["numpy"] == np.__version__
+    text = files["README.txt"].decode("ascii")
+    assert f"numpy {np.__version__}" in text
+
+
+def test_spanish_text_covers_every_english_key():
+    assert TEXT_ES.keys() == TEXT_EN.keys()
+    assert ROW_LABELS_ES.keys() == ROW_LABELS.keys()
+
+
+def test_spanish_figures_differ_from_english(small_study):
+    files = render_figures(small_study)
+    assert files["F1_fit_es.png"] != files["F1_fit.png"]
+
+
+def test_month_labels_ignore_the_locale():
+    import matplotlib.dates as mdates
+
+    x = mdates.date2num(date(2025, 1, 1))
+    assert month_formatter("es")(x) == "ene\n2025"
+    assert month_formatter("en")(x) == "Jan\n2025"

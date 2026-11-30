@@ -14,10 +14,16 @@ from datetime import timedelta
 
 import numpy as np
 
-from smol_frontier.analysis.logistic import Fit, profile_cutoff
+from smol_frontier.analysis.logistic import (
+    BAND_PERCENTILES,
+    PROFILE_LEVEL,
+    Fit,
+    profile_cutoff,
+)
 from smol_frontier.analysis.outbreak_2024 import (
     DIP_DATE,
     K_FIXED,
+    PLOT_MARGIN_DAYS,
     ROBUST_F_SCALE,
     WINDOW_END,
     WINDOW_START,
@@ -25,6 +31,12 @@ from smol_frontier.analysis.outbreak_2024 import (
 )
 
 FIGURES = ("F1_fit", "F2_robustness_r", "F3_profiles")
+
+# Languages of the figures and the file-name suffix of each. WHY: the English
+# figures keep the base names; the Spanish ones add "_es" (docs/decisions.md
+# §22).
+LANGUAGES = ("en", "es")
+_SUFFIX = {"en": "", "es": "_es"}
 
 # Raster resolution. WHY: 300 dpi is the minimum most journals ask for in
 # line art with shading; the PDF is the vector version of the same figure.
@@ -61,19 +73,16 @@ PDF_METADATA = {"CreationDate": None, "Producer": None, "Creator": None}
 
 # Colours (light-mode categorical slots of a colour-blind-checked palette).
 # WHY: the main fit carries the blue; sensitivity curves also differ by line
-# style, so identity never rests on colour alone. Observations stay near-black.
+# style, so identity never rests on colour alone. Observations stay
+# near-black; scenes drawn but not fitted are grey, not data the fit uses.
 MAIN = "#257de0"
 BAND = "#b6d5f8"
 OBSERVED = "#222222"
-EXCLUDED = "#f47230"
+NEUTRAL = "#6f6f6f"
+EXCLUDED = NEUTRAL
 SENSITIVITY = ("#f47230", "#00a888", "#d28e05")
 SENSITIVITY_STYLES = ("--", ":", "-.")
-NEUTRAL = "#6f6f6f"
 WINDOW_SHADE = "#efefef"
-
-# Days of axis margin around the window in F1. WHY: shows the shaded window's
-# edges instead of letting them coincide with the axes.
-F1_MARGIN_DAYS = 8
 
 # Label of the scenes drawn but not fitted (issue #123, F1).
 EXCLUDED_LABEL = "lower bound, not fitted"
@@ -84,6 +93,8 @@ APPROX_SUFFIX = " (approx. CI)"
 
 # Why each K-fixed value was chosen, in K_FIXED order (see outbreak_2024).
 _K_FIXED_REASONS = ("episode maximum", "later season")
+
+_WITHOUT_DIP = f"without_{DIP_DATE.isoformat().replace('-', '_')}"
 
 # Readable labels of the study's model and robustness rows, keyed by their
 # ids (the CSVs keep the ids). WHY: article figures are read by people who
@@ -97,15 +108,136 @@ ROW_LABELS = {
     },
     "huber_0_15": f"Huber loss, f_scale {ROBUST_F_SCALE:g}",
     "cauchy_0_15": f"Cauchy loss, f_scale {ROBUST_F_SCALE:g}",
-    f"without_{DIP_DATE.isoformat().replace('-', '_')}": (
-        f"Without {DIP_DATE.isoformat()}"
-    ),
+    _WITHOUT_DIP: f"Without {DIP_DATE.isoformat()}",
 }
+
+# Every user-visible text of the figures; TEXT_ES has the same keys. WHY fixed
+# month names: strftime's %b follows the process locale, so the tick labels
+# would change with the machine.
+TEXT_EN = {
+    "row_labels": ROW_LABELS,
+    "approx": APPROX_SUFFIX,
+    "excluded": EXCLUDED_LABEL,
+    "months": (
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ),
+    "window": "fitted window",
+    "band": "{level} bootstrap band",
+    "fitted": "FULL scene (fitted)",
+    "per_day": "/day",
+    "area_axis": "hyacinth area (ha, {scale} scale)",
+    "linear": "linear",
+    "log": "log",
+    "f2_axis": "r (per day), point estimate and {level} profile interval",
+    "r_axis": "r (per day)",
+    "k_axis": "K (ha)",
+    "deviance": "profile deviance",
+    "cutoff": "cut-off {cutoff}",
+    "interval": "{level} interval {bounds}",
+    "open": "open",
+    "deviance_axis": "deviance  n ln(S / S_min)",
+}
+
+# --- BEGIN Spanish (es) figure text: docs/decisions.md §22 ---
+# WHY Spanish here: the study's figures are also read by Spanish-speaking
+# readers (the article may go to a Spanish-language venue). Numbers keep the
+# decimal point (es-MX). A figure carries no gloss, so the scene status is
+# said in words ("escena completa") instead of the FULL code.
+_K_FIXED_REASONS_ES = ("máximo del episodio", "temporada posterior")
+ROW_LABELS_ES = {
+    "k_free_log": "K libre, error logarítmico (principal)",
+    "k_free_additive": "K libre, error aditivo",
+    **{
+        name: f"K fija en {k:.2f} ha ({reason})"
+        for (name, k), reason in zip(K_FIXED.items(), _K_FIXED_REASONS_ES, strict=True)
+    },
+    "huber_0_15": f"Pérdida de Huber, f_scale {ROBUST_F_SCALE:g}",
+    "cauchy_0_15": f"Pérdida de Cauchy, f_scale {ROBUST_F_SCALE:g}",
+    _WITHOUT_DIP: f"Sin {DIP_DATE.isoformat()}",
+}
+MONTHS_ES = (
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+)
+TEXT_ES = {
+    "row_labels": ROW_LABELS_ES,
+    "approx": " (IC aprox.)",
+    "excluded": "cota inferior, no ajustada",
+    "months": MONTHS_ES,
+    "window": "ventana ajustada",
+    "band": "banda bootstrap al {level}",
+    "fitted": "escena completa (ajustada)",
+    "per_day": "/día",
+    "area_axis": "área de lirio (ha, escala {scale})",
+    "linear": "lineal",
+    "log": "logarítmica",
+    "f2_axis": "r (por día), estimación puntual e intervalo de perfil al {level}",
+    "r_axis": "r (por día)",
+    "k_axis": "K (ha)",
+    "deviance": "devianza de perfil",
+    "cutoff": "umbral {cutoff}",
+    "interval": "intervalo al {level} {bounds}",
+    "open": "abierto",
+    "deviance_axis": "devianza  n ln(S / S_mín)",
+}
+# --- END Spanish (es) figure text ---
+
+TEXT = {"en": TEXT_EN, "es": TEXT_ES}
+
+
+def figure_files() -> tuple[str, ...]:
+    """Every figure file name: each of FIGURES per language, PNG and PDF."""
+    return tuple(
+        f"{name}{_SUFFIX[lang]}.{ext}"
+        for lang in LANGUAGES
+        for name in FIGURES
+        for ext in ("png", "pdf")
+    )
 
 
 def is_approximate(fit: Fit) -> bool:
     """Whether ``fit``'s profile interval is approximate (a robust loss)."""
     return fit.loss != "linear"
+
+
+def _level_text(level: float) -> str:
+    """A confidence level as the figures write it: 0.95 is "95 %"."""
+    return f"{level * 100:g} %"
+
+
+def month_formatter(lang: str):
+    """Date tick formatter: month name and year from fixed names, not the locale."""
+    import matplotlib.dates as mdates
+    from matplotlib.ticker import FuncFormatter
+
+    months = TEXT[lang]["months"]
+
+    def label(x: float, pos: int | None = None) -> str:
+        day = mdates.num2date(x)
+        return f"{months[day.month - 1]}\n{day.year}"
+
+    return FuncFormatter(label)
 
 
 def _figure(size: tuple[float, float], **kwargs):
@@ -125,49 +257,62 @@ def _dates(days: np.ndarray) -> list:
     return [WINDOW_START + timedelta(days=int(d)) for d in days]
 
 
-def _f1(study: Study):
+def _f1(study: Study, lang: str):
     import matplotlib.dates as mdates
 
+    text = TEXT[lang]
+    labels = text["row_labels"]
+    band_level = (BAND_PERCENTILES[1] - BAND_PERCENTILES[0]) / 100
     fig = _figure(F1_SIZE)
     axes = fig.subplots(1, 2)
     grid, band = study.band
     days = _dates(grid)
     main = study.main
     fit_label = (
-        f"{ROW_LABELS[study.models[0].name]}:\n"
-        f"r = {main.r:.4f} /day, K = {main.k:.0f} ha,\n"
+        f"{labels[study.models[0].name]}:\n"
+        f"r = {main.r:.4f} {text['per_day']}, K = {main.k:.0f} ha,\n"
         f"RMSE = {study.rmse:.1f} ha, n = {study.window.t.size}"
     )
     sensitivity = study.models[1:]
     for ax, scale in zip(axes, ("linear", "log"), strict=True):
-        ax.axvspan(
-            WINDOW_START, WINDOW_END, color=WINDOW_SHADE, lw=0, label="fitted window"
+        window = ax.axvspan(
+            WINDOW_START, WINDOW_END, color=WINDOW_SHADE, lw=0, label=text["window"]
         )
-        ax.fill_between(
-            days, band.low, band.high, color=BAND, lw=0, label="95 % bootstrap band"
+        shade = ax.fill_between(
+            days,
+            band.low,
+            band.high,
+            color=BAND,
+            lw=0,
+            label=text["band"].format(level=_level_text(band_level)),
         )
+        curves = []
         for row, colour, style in zip(
             sensitivity, SENSITIVITY, SENSITIVITY_STYLES, strict=True
         ):
-            ax.plot(
+            (curve,) = ax.plot(
                 days,
                 row.fit.predict(grid),
                 color=colour,
                 ls=style,
                 lw=0.8,
-                label=f"{ROW_LABELS[row.name]}, r = {row.fit.r:.4f}",
+                label=f"{labels[row.name]}, r = {row.fit.r:.4f}",
             )
-        ax.plot(days, main.predict(grid), color=MAIN, lw=1.6, label=fit_label)
-        ax.plot(
+            curves.append(curve)
+        (fitted,) = ax.plot(
+            days, main.predict(grid), color=MAIN, lw=1.6, label=fit_label
+        )
+        (observed,) = ax.plot(
             study.window.dates,
             study.window.a,
             "o",
             color=OBSERVED,
             ms=3.5,
-            label="FULL scene (fitted)",
+            label=text["fitted"],
         )
+        excluded = []
         if study.window.excluded:
-            ax.plot(
+            excluded = ax.plot(
                 [d for d, _, _ in study.window.excluded],
                 [a for _, a, _ in study.window.excluded],
                 "^",
@@ -175,33 +320,44 @@ def _f1(study: Study):
                 mec=EXCLUDED,
                 mew=0.9,
                 ms=4.5,
-                label=EXCLUDED_LABEL,
+                label=text["excluded"],
             )
+        if ax is axes[0]:
+            # WHY this order: the main fit first, then its band and the data,
+            # then the sensitivity curves; the window last.
+            handles = [fitted, shade, observed, *excluded, *curves, window]
         ax.set_yscale(scale)
         ax.set_xlim(
-            WINDOW_START - timedelta(days=F1_MARGIN_DAYS),
-            WINDOW_END + timedelta(days=F1_MARGIN_DAYS),
+            WINDOW_START - timedelta(days=PLOT_MARGIN_DAYS),
+            WINDOW_END + timedelta(days=PLOT_MARGIN_DAYS),
         )
         ax.xaxis.set_major_locator(mdates.MonthLocator())
-        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
-        ax.set_ylabel(f"hyacinth area (ha, {scale} scale)")
+        ax.xaxis.set_major_formatter(month_formatter(lang))
+        ax.set_ylabel(text["area_axis"].format(scale=text[scale]))
     axes[0].set_ylim(bottom=0)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=2, fontsize=6.5)
+    fig.legend(
+        handles,
+        [h.get_label() for h in handles],
+        loc="outside lower center",
+        ncols=2,
+        fontsize=6.5,
+    )
     return fig
 
 
-def _interval_text(low: float | None, high: float | None, fmt: str) -> str:
+def _interval_text(low: float | None, high: float | None, fmt: str, lang: str) -> str:
     def side(v: float | None) -> str:
-        return "open" if v is None else format(v, fmt)
+        return TEXT[lang]["open"] if v is None else format(v, fmt)
 
     return f"[{side(low)}, {side(high)}]"
 
 
-def _f2(study: Study):
+def _f2(study: Study, lang: str):
+    text = TEXT[lang]
     rows = [
         (
-            ROW_LABELS[row.name] + (APPROX_SUFFIX if is_approximate(row.fit) else ""),
+            text["row_labels"][row.name]
+            + (text["approx"] if is_approximate(row.fit) else ""),
             row.fit.r,
             row.r_ci,
             is_approximate(row.fit),
@@ -241,25 +397,30 @@ def _f2(study: Study):
     labels = ax.set_yticklabels([name for name, _, _, _ in reversed(rows)])
     labels[-1].set_fontweight("bold")
     labels[-1].set_color(MAIN)
-    ax.set_xlabel("r (per day), point estimate and 95 % profile interval")
+    ax.set_xlabel(text["f2_axis"].format(level=_level_text(PROFILE_LEVEL)))
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
     return fig
 
 
-def _f3(study: Study):
+def _f3(study: Study, lang: str):
+    text = TEXT[lang]
     fig = _figure(F3_SIZE)
     axes = fig.subplots(1, 2)
     cutoff = profile_cutoff(study.window.t.size, study.main.n_free)
     panels = (
-        ("r", "r (per day)", study.main.r, study.r_ci, ".4f"),
-        ("k", "K (ha)", study.main.k, study.k_ci, ".0f"),
+        ("r", text["r_axis"], study.main.r, study.r_ci, ".4f"),
+        ("k", text["k_axis"], study.main.k, study.k_ci, ".0f"),
     )
     for ax, (key, xlabel, estimate, (low, high), fmt) in zip(axes, panels, strict=True):
         values, deviance = study.profiles[key]
-        ax.plot(values, deviance, color=MAIN, lw=1.4, label="profile deviance")
+        ax.plot(values, deviance, color=MAIN, lw=1.4, label=text["deviance"])
         ax.axhline(
-            cutoff, color=OBSERVED, lw=0.7, ls="--", label=f"cut-off {cutoff:.3f}"
+            cutoff,
+            color=OBSERVED,
+            lw=0.7,
+            ls="--",
+            label=text["cutoff"].format(cutoff=f"{cutoff:.3f}"),
         )
         # An open side runs to the end of the profiled range.
         ax.axvspan(
@@ -267,17 +428,22 @@ def _f3(study: Study):
             values[-1] if high is None else high,
             color=BAND,
             lw=0,
-            label=f"95 % interval {_interval_text(low, high, fmt)}",
+            label=text["interval"].format(
+                level=_level_text(PROFILE_LEVEL),
+                bounds=_interval_text(low, high, fmt, lang),
+            ),
         )
         ax.axvline(estimate, color=MAIN, lw=0.6, ls=":")
         if key == "k":
             for (name, k), colour, style in zip(
                 K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=True
             ):
-                ax.axvline(k, color=colour, lw=0.9, ls=style, label=ROW_LABELS[name])
+                ax.axvline(
+                    k, color=colour, lw=0.9, ls=style, label=text["row_labels"][name]
+                )
                 ax.plot(k, np.interp(k, values, deviance), "o", color=colour, ms=3.5)
         ax.set_xlabel(xlabel)
-        ax.set_ylabel("deviance  n ln(S / S_min)")
+        ax.set_ylabel(text["deviance_axis"])
         ax.set_ylim(bottom=0)
         # WHY below the axes: inside, the legend hides the curve's high ends
         # and sits on the shaded interval, which hides that patch.
@@ -286,7 +452,7 @@ def _f3(study: Study):
 
 
 def render_figures(study: Study) -> dict[str, bytes]:
-    """``F1_fit.png``, ``F1_fit.pdf``, ... for every name of ``FIGURES``.
+    """Every file of ``figure_files()``: ``F1_fit.png``, ..., ``F1_fit_es.pdf``.
 
     Raises ``ImportError`` when matplotlib is not installed.
     """
@@ -297,8 +463,10 @@ def render_figures(study: Study) -> dict[str, bytes]:
     with matplotlib.rc_context():
         matplotlib.rcdefaults()
         matplotlib.rcParams.update(RC)
-        for name in FIGURES:
-            png, pdf = _save(builders[name](study))
-            files[f"{name}.png"] = png
-            files[f"{name}.pdf"] = pdf
+        for lang in LANGUAGES:
+            for name in FIGURES:
+                png, pdf = _save(builders[name](study, lang))
+                stem = f"{name}{_SUFFIX[lang]}"
+                files[f"{stem}.png"] = png
+                files[f"{stem}.pdf"] = pdf
     return files

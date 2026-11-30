@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 from scipy.stats import shapiro
@@ -47,6 +47,12 @@ WINDOW_START = date(2024, 7, 29)
 # cycle; the drop is not modelled as an intervention, the window just ends
 # (see docs/provenance.md).
 WINDOW_END = date(2025, 1, 15)
+
+# Days of plotting range around the window in F1. WHY: shows the shaded
+# window's edges instead of letting them coincide with the axes; non-FULL
+# scenes in this range are drawn (not fitted), FULL ones outside the window
+# are neither fitted nor drawn.
+PLOT_MARGIN_DAYS = 8
 
 # Forward-validation cut, inclusive. WHY: fitting to 2024-11-21 leaves the 8
 # plateau scenes after it to predict, testing whether the rise alone foresees
@@ -135,7 +141,8 @@ class Window:
     t: np.ndarray  # days since WINDOW_START
     a: np.ndarray  # ha, the fitted column
     dates: tuple[date, ...]
-    # Non-FULL scenes in the window with a value: (date, ha, display_status).
+    # Non-FULL scenes in the plotting range (the window +- PLOT_MARGIN_DAYS)
+    # with a value: (date, ha, display_status).
     excluded: tuple[tuple[date, float, str], ...]
 
 
@@ -184,18 +191,24 @@ def _days(d: date) -> float:
 def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
     """FULL scenes of ``column`` in the window, sorted by date.
 
-    Scenes without a value are left out; non-FULL scenes with one go in
-    ``excluded``. Raises ``AnalysisRefused(exit_code=3)`` below MIN_SCENES
-    or when a FULL scene's area is not positive.
+    Scenes without a value are left out; non-FULL scenes with one, in the
+    window widened by PLOT_MARGIN_DAYS on each side, go in ``excluded``.
+    Raises ``AnalysisRefused(exit_code=3)`` below MIN_SCENES or when a FULL
+    scene's area is not positive.
     """
     fitted: list[tuple[date, float]] = []
     excluded: list[tuple[date, float, str]] = []
+    margin = timedelta(days=PLOT_MARGIN_DAYS)
     for scene in scenes:
         day = date.fromisoformat(scene["date"])
         value = scene.get(column)
-        if not WINDOW_START <= day <= WINDOW_END or value is None:
+        if value is None:
             continue
-        if scene["display_status"] == FULL_STATUS:
+        if scene["display_status"] != FULL_STATUS:
+            if WINDOW_START - margin <= day <= WINDOW_END + margin:
+                excluded.append((day, float(value), scene["display_status"]))
+            continue
+        if WINDOW_START <= day <= WINDOW_END:
             if float(value) <= 0.0:
                 raise AnalysisRefused(
                     f"{day}: {column} = {value} ha is not positive; "
@@ -203,8 +216,6 @@ def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
                     exit_code=3,
                 )
             fitted.append((day, float(value)))
-        else:
-            excluded.append((day, float(value), scene["display_status"]))
     if len(fitted) < MIN_SCENES:
         raise AnalysisRefused(
             f"{len(fitted)} FULL scenes in {WINDOW_START}..{WINDOW_END}, "

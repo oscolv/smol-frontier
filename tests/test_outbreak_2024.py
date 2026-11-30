@@ -213,3 +213,21 @@ def test_thin_forward_split_refuses_with_exit_3_but_growth_fit_runs(scenes):
     block = growth_fit(edited)
     assert block is not None
     assert block["n"] == 10
+
+
+def test_non_full_scenes_in_the_margin_are_drawn_not_fitted(scenes):
+    edited = [dict(s) for s in scenes]
+    edited.append(
+        {
+            **edited[0],
+            "date": "2025-01-20",
+            "display_status": "LOWER_BOUND",
+            "hyacinth_corrected_ha": 700.0,
+        }
+    )
+    edited.append({**edited[0], "date": "2024-07-24", "hyacinth_corrected_ha": 30.0})
+    window = select_window(edited)
+    assert date(2025, 1, 20) in [e[0] for e in window.excluded]
+    assert date(2024, 7, 24) not in [e[0] for e in window.excluded]
+    assert date(2024, 7, 24) not in window.dates
+    assert window.t.size == 17

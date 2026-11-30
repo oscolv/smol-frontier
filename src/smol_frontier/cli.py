@@ -681,10 +681,6 @@ def export_viewer_command(
     typer.echo(f"exported: {out_dir}")
 
 
-if __name__ == "__main__":
-    app()
-
-
 @analysis_app.command("logistic")
 def analysis_logistic(
     run: Annotated[
@@ -734,3 +730,7 @@ def analysis_logistic(
         typer.echo(f"refused: {_one_line(exc)}", err=True)
         raise typer.Exit(exc.exit_code)
     typer.echo(f"analysed: {out_dir}")
+
+
+if __name__ == "__main__":
+    app()

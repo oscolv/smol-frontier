@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -266,3 +268,15 @@ def test_analysis_dir_follows_smolf_data_dir(
 ) -> None:
     monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path))
     assert paths.analysis_dir() == tmp_path / "outputs/analysis/logistic_2024"
+
+
+def test_command_is_registered_when_run_as_module() -> None:
+    """``python -m smol_frontier.cli`` registers the command before ``app()``."""
+    result = subprocess.run(
+        [sys.executable, "-m", "smol_frontier.cli", "analysis", "logistic", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--run" in result.stdout

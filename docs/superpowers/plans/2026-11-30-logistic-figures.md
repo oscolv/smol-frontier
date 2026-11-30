@@ -49,14 +49,16 @@ def test_figures_embed_liberation_sans(small_study):
     assert b"LiberationSans" in files["F1_fit.pdf"]
     assert b"DejaVu" not in files["F1_fit.pdf"]
 
+
 def test_missing_font_refuses_to_render(small_study, monkeypatch, tmp_path):
     monkeypatch.setattr(figures, "FONT_DIR", tmp_path)
     with pytest.raises(FileNotFoundError, match="LiberationSans-Regular.ttf"):
         render_figures(small_study)
 
+
 def test_text_and_lines_meet_emas_minimums(small_study):
     # build each figure via the private builders inside the same rc context
-    for fig in _built_figures(small_study):          # helper in the test module
+    for fig in _built_figures(small_study):  # helper in the test module
         for text in fig.findobj(matplotlib.text.Text):
             if text.get_text():
                 assert 8 <= text.get_fontsize() <= 12
@@ -173,25 +175,35 @@ def test_growth_curve_matches_the_study(scenes, study):
     assert block["a0_ha"] == round(study.main.a0, 2) == pytest.approx(22.51, abs=0.01)
     assert block["band_level"] == 0.95
     assert block["band_replicates"] == BOOTSTRAP_B - band.n_failed
-    assert [p["date"] for p in block["points"]] == [d.isoformat() for d in study.window.dates]
+    assert [p["date"] for p in block["points"]] == [
+        d.isoformat() for d in study.window.dates
+    ]
     assert len(block["points"]) == 17
     assert len(block["curve"]) == 171
-    assert block["curve"][0]["date"] == "2024-07-29" and block["curve"][-1]["date"] == "2025-01-15"
+    assert (
+        block["curve"][0]["date"] == "2024-07-29"
+        and block["curve"][-1]["date"] == "2025-01-15"
+    )
     assert [c["band_low_ha"] for c in block["curve"]] == [round(v, 2) for v in band.low]
+
 
 def test_growth_curve_leaves_out_hidden_scenes(scenes):
     dates = {p["date"] for p in growth_curve(scenes)["points"]}
-    assert "2024-08-03" not in dates   # HIDDEN, drawn in the article F1 only
+    assert "2024-08-03" not in dates  # HIDDEN, drawn in the article F1 only
+
 
 def test_growth_curve_is_none_with_growth_fit(scenes):
     outside = [dict(s, date="2023-" + s["date"][5:]) for s in scenes]
     assert growth_curve(outside) is None and growth_fit(outside) is None
 
+
 def test_growth_curve_band_is_null_when_every_refit_fails(scenes, monkeypatch):
     # monkeypatch outbreak_2024.bootstrap_band to return Band(nan, nan, n_failed=B)
     block = growth_curve(scenes, bootstrap_b=5)
     assert block["band_replicates"] == 0
-    assert all(c["band_low_ha"] is None and c["band_high_ha"] is None for c in block["curve"])
+    assert all(
+        c["band_low_ha"] is None and c["band_high_ha"] is None for c in block["curve"]
+    )
     assert all(c["ha"] is not None for c in block["curve"])
     json.dumps(block, allow_nan=False)
 ```

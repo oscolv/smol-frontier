@@ -8,7 +8,10 @@
   as published), proper nouns (Endhó, SIH), and the Spanish text of
   published deliverables for Spanish readers: only `LEEME.txt` of the
   download bundle, confined to the marked block in `publish/export.py`
-  (`docs/decisions.md` 19). Its CSV column names and codes stay English.
+  (`docs/decisions.md` 19), and the Spanish labels of the logistic-study
+  figures, confined to the marked block in `analysis/figures.py`
+  (`docs/decisions.md` 22). Their CSV column names and codes stay
+  English.
 
 ## Layout and toolchain
 
@@ -72,7 +75,8 @@ The pipeline in order, one line per stage:
   and study, and `growth_fit` for `series.json`; `outputs.py`;
   `figures.py`, matplotlib from the `figures` extra) (`smolf analysis
   logistic`; reads a verified publish and writes `logistic.json`, the
-  CSVs, F1–F3 as PNG and PDF, `README.txt`, `SHA256SUMS` to
+  CSVs, F1–F3 as PNG and PDF, in English and Spanish (`*_es`),
+  `README.txt`, `SHA256SUMS` to
   `outputs/analysis/logistic_2024/`; outside the contract except
   `growth_fit`, see `docs/method.md` §12)
 - Frontier verification layer + agent — plugs in after the corrected

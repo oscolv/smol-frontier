@@ -201,7 +201,7 @@
       ]
     },
     "growth_fit": {
-      "description": "The logistic growth fit of the 2024 outbreak, A(t) = K / (1 + ((K - A0)/A0) exp(-r t)), fitted to hyacinth_corrected_ha of the FULL scenes of a fixed window with log-normal errors (docs/method.md); the values equal those of logistic.json written by smolf analysis logistic. Null when the window holds fewer than 8 FULL scenes or the fit fails. Since 3.5.0.",
+      "description": "The logistic growth fit of the 2024 outbreak, A(t) = K / (1 + ((K - A0)/A0) exp(-r t)), fitted to hyacinth_corrected_ha of the FULL scenes of a fixed window with log-normal errors (docs/method.md); when smolf analysis logistic runs on the same publish, the values equal the matching fields of its logistic.json. Null when the window holds fewer than 8 FULL scenes, a FULL scene in the window has a non-positive area, or the fit fails. Since 3.5.0.",
       "anyOf": [
         {
           "type": "object",

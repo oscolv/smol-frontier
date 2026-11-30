@@ -438,14 +438,17 @@ scenes kept (766–889 ha across the alternatives in `docs/method.md`),
 while r moves much less. `rmse_ha` is the fit's error in hectares on the
 fitted scenes.
 
-The block is computed by publish from the `scenes` of the same file, so
-its values equal the matching fields of `logistic.json` written by
-`smolf analysis logistic` from that publish (`r_per_day`, `r_ci95`,
-`doubling_days`, `doubling_ci95`, `k_ha`, `rmse_ha`, `n`). On run
+The block is computed by publish from the `scenes` of the same file.
+When `smolf analysis logistic` runs on that publish, its values equal
+the matching fields of `logistic.json` (`r_per_day`, `r_ci95`,
+`doubling_days`, `doubling_ci95`, `k_ha`, `rmse_ha`, `n`). The study
+can refuse while `growth_fit` is non-null, because it also needs every
+comparison fit and scenes on both sides of the forward cut. On run
 `20261119T200232`: `n` 17, `r_per_day` 0.04412 (0.03641–0.05382),
 `doubling_days` 15.71 (12.88–19.04), `k_ha` 766.48, `rmse_ha` 92.46. The
 block is `null` when fewer than 8 `FULL` scenes fall in the window (a
-series that does not reach 2024) or the fit fails.
+series that does not reach 2024), a `FULL` scene in the window has a
+non-positive area, or the fit fails.
 
 Quality flags (degrading/informational) are not part of 3.5.0.
 

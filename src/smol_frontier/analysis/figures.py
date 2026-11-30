@@ -1,8 +1,10 @@
 """Article figures of the 2024 logistic study (issue #123): F1, F2, F3.
 
 Every label and value is read from the ``Study``; nothing is typed in. Each
-figure is returned as the bytes of a 300 dpi PNG and a PDF, byte-identical
-across calls and processes. matplotlib is an optional dependency (the
+figure is returned, in English and in Spanish, as the bytes of a 300 dpi PNG
+and a PDF. The same study on the same platform with the locked environment
+(uv.lock) gives byte-identical files; on another platform figure bytes may
+differ. matplotlib is an optional dependency (the
 ``figures`` extra): it is imported only when ``render_figures`` runs, so the
 rest of the package works without it.
 """

@@ -456,9 +456,12 @@ schema negatives, guard, class-5 mask); `tests/test_publish_regression.py`
 How fast the 2024 water-hyacinth outbreak grew, as a reproducible fit
 with its uncertainty, the alternatives it was compared with, robustness
 checks and the article figures (issue #123). The study reads a verified
-publish and computes nothing the publish does not hold: same
-`series.json` in, same bytes out. Written so the article's Methods can
-be adapted from it; the choices are argued in `docs/decisions.md` §21.
+publish and computes nothing the publish does not hold. The same
+publish on the same platform with the locked environment (`uv.lock`)
+gives byte-identical files; on another platform the rounded values are
+expected to match, but figure bytes and band percentiles may differ.
+Written so the article's Methods can be adapted from it; the choices
+are argued in `docs/decisions.md` §21.
 
 **Data and selection** (`analysis/outbreak_2024.py`). The fitted figure
 is `hyacinth_corrected_ha` (`COLUMN`), the public one. Only `FULL`
@@ -596,7 +599,11 @@ for reference only (`docs/contract.md`, `growth_fit`).
 
 **Figures** (`analysis/figures.py`, the `figures` extra: `uv sync
 --extra figures`; without matplotlib the command exits 5). Each is a
-300 dpi PNG and a PDF, every label and value read from the study:
+300 dpi PNG and a PDF, every label and value read from the study, in
+English and in Spanish (`*_es`, the same study and numbers; the Spanish
+text lives in a marked block of `figures.py`, `docs/decisions.md` §22).
+The figures of the reference run are committed under
+`docs/figures/logistic_2024/en/` and `es/`:
 
 - F1, the fit on linear and log axes: FULL scenes filled, non-FULL
   scenes in the plotted range as open triangles ("lower bound, not
@@ -612,18 +619,25 @@ for reference only (`docs/contract.md`, `growth_fit`).
 [--out <dir>]` writes `outputs/analysis/logistic_2024/` (or
 `$SMOLF_DATA_DIR/outputs/analysis/logistic_2024/`): `logistic.json`
 (the main fit, intervals, cut-off, goodness of fit, forward check,
-diagnostics, bootstrap settings, the publish's `series.json` sha256 and
-smolf version), `models.csv`, `robustness.csv`, `profiles.csv` (81
-values of each profile), `band.csv` (fit and band per day of the
-window), `F1_fit`, `F2_robustness_r`, `F3_profiles` (`.png`, `.pdf`),
+diagnostics, bootstrap settings, the publish's `series.json` sha256,
+the smolf version and the `environment`: Python, numpy, scipy,
+matplotlib and platform), `models.csv`, `robustness.csv`,
+`profiles.csv` (81 values of each profile; a point whose refit fails is
+an empty cell), `band.csv` (fit and band per day of the window),
+`F1_fit`, `F2_robustness_r`, `F3_profiles` and their Spanish
+`F1_fit_es`, `F2_robustness_r_es`, `F3_profiles_es` (`.png`, `.pdf`),
 `README.txt` and `SHA256SUMS`. Numbers are written with fixed rounding
-and the figures without timestamps, so the same publish gives
-byte-identical files. The publish is verified like `smolf export
-series-csv` (exit 2 when it cannot be, when `--run` is not its run or
-`--out` is unusable); exit 3 too few scenes, 4 a required fit failed, 5
-matplotlib missing; a refusal writes nothing. The outputs are research
-material outside the contract (`docs/downloads.md`); only `growth_fit`
-in `series.json` is contract (§11).
+and the figures without timestamps, so the same publish on the same
+platform with the locked environment (`uv.lock`) gives byte-identical
+files; on another platform the rounded values are expected to match,
+but figure bytes and band percentiles may differ. The publish is
+verified like `smolf export series-csv` (exit 2 when it cannot be, when
+`--run` is not its run or `--out` is unusable); exit 3 too few scenes
+(in the window or around the forward cut) or a non-positive area, 4 a
+required fit failed, 5 matplotlib missing; a refusal writes nothing.
+The outputs are research material outside the contract
+(`docs/downloads.md`); only `growth_fit` in `series.json` is contract
+(§11).
 
 Sources: `tests/test_logistic.py` (synthetic recovery, noiseless fit,
 profile crossings and open sides, the Jacobian term),

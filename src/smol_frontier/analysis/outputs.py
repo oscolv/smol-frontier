@@ -3,8 +3,11 @@
 ``study_files`` turns a ``Study`` into ``logistic.json``, the CSV tables, the
 figures, ``README.txt`` and ``SHA256SUMS``. Research outputs outside the
 publish contract; the caller writes them. Every number is rounded to a fixed
-number of decimals and nothing reads the wall clock, so the same study and
-series give the same bytes.
+number of decimals and nothing reads the wall clock, so the same publish on
+the same platform with the locked environment (uv.lock) gives byte-identical
+files; on another platform the rounded values are expected to match, but
+figure bytes and band percentiles may differ. ``logistic.json`` records the
+environment.
 """
 
 from __future__ import annotations

@@ -709,15 +709,19 @@ def analysis_logistic(
     of the FULL scenes from 2024-07-29 to 2025-01-15, and writes
     logistic.json (r, K, A0, profile intervals, fit quality, forward check,
     diagnostics), models.csv, robustness.csv, profiles.csv, band.csv
-    (bootstrap band), the figures as PNG and PDF, README.txt and SHA256SUMS.
+    (bootstrap band), the figures as PNG and PDF in English and Spanish
+    (*_es), README.txt and SHA256SUMS.
 
     Verifies the publish like `export series-csv`. Exit codes: 0 written;
     2 the publish cannot be verified, --run is not its run, or --out is a
     file, inside the publish directory or holds files the analysis does not
-    own; 3 fewer than 8 scenes in the window; 4 a required fit did not
-    converge or sits on a bound; 5 matplotlib missing (uv sync --extra
-    figures). A refusal writes nothing. The output directory is replaced
-    atomically and the same publish gives byte-identical files.
+    own; 3 too few scenes (in the window or around the forward cut) or a
+    non-positive area; 4 a required fit did not converge or sits on a
+    bound; 5 matplotlib missing (uv sync --extra figures). A refusal writes
+    nothing. The output directory is replaced atomically. The same publish
+    on the same platform with the locked environment (uv.lock) gives
+    byte-identical files; on another platform the rounded values are
+    expected to match, but figure bytes and band percentiles may differ.
     """
     try:
         out_dir = analysis_outputs.analyse_publish(

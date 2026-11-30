@@ -187,6 +187,11 @@ enforced in this repo. Anything not implemented yet says **planned**.
   (`publish.truecolour.guard_true_colour()`: collection `sentinel-2-l2a`,
   uint8, RGBA since contract 3.2.0); the class-map guard is unchanged. See
   `docs/adr/0001-publish-sentinel-2-true-colour.md`.
+- **Amended (contracts 3.3.0, 3.4.0, 3.5.0):** a new required but
+  nullable top-level block is a minor change, not only an optional
+  field: an older minor schema allows additional top-level properties
+  and ignores it, and smolf is the only writer. The versioning rules
+  are in `docs/contract.md` (Versioning).
 
 ## 14. A catalog outage on the new-scene search is a retryable refusal
 
@@ -357,8 +362,9 @@ enforced in this repo. Anything not implemented yet says **planned**.
      either. Both stay as sensitivity models.
   2. **Log error.** The areas span more than an order of magnitude
      (23 ha at the start, ~770 ha on the plateau), and log errors beat
-     additive errors by ΔAICc ≈ 16 once the Jacobian term −Σ ln A puts both likelihoods on
-     the hectare scale. Additive errors are fitted for comparison only.
+     additive errors by ΔAICc ≈ 16 once the Jacobian term −Σ ln A puts
+     both likelihoods on the hectare scale. Additive errors are fitted
+     for comparison only.
   3. **F cut-off, not χ²₁.** The deviance cut-off is
      n·ln(1 + F₀.₉₅(1, n − p)/(n − p)), 4.830 at n = 17, p = 3. χ²₁ =
      3.84 covers only about 0.91 at n = 17 in simulation; the F cut-off
@@ -387,14 +393,18 @@ enforced in this repo. Anything not implemented yet says **planned**.
      that reaches the parameter bound without crossing the cut-off, or
      whose refit fails (even after the crossing was bracketed), is
      `null`. A fit that sits on a bound is a refusal (exit 4), never a
-     result.
+     result. A profile-curve point whose refit fails is left empty (an
+     empty cell in profiles.csv, a gap in F3); only the interval bounds
+     are solved. Too few scenes on either side of the forward cut (fewer
+     than 2 after 2024-11-21 or 4 up to it), or a non-positive area, is
+     a refusal (exit 3).
   10. **Non-converging starts are skipped.** One bad start of the
-     27-point grid must not sink a grid whose best start converges; the
-     fit fails only when no start converges.
+      27-point grid must not sink a grid whose best start converges; the
+      fit fails only when no start converges.
   11. **Table r tolerance 5e-6.** The golden test checks the model and
-     robustness r values to 5e-6 absolute, half a unit of the fifth
-     decimal the issue publishes; relative 1e-4 would be tighter than
-     the source. The main fit keeps 1e-4 relative.
+      robustness r values to 5e-6 absolute, half a unit of the fifth
+      decimal the issue publishes; relative 1e-4 would be tighter than
+      the source. The main fit keeps 1e-4 relative.
 - **How to read the values** (run `20261119T200232`; `docs/method.md`
   §12):
   - Log error is preferred: it beats additive error by ΔAICc ≈ 16.
@@ -410,8 +420,12 @@ enforced in this repo. Anything not implemented yet says **planned**.
     (0.0364–0.0538), so it needs no release-note explanation.
 - **Why:** the article's growth rate and endho's figure must come from
   one public, deterministic computation that anyone can rerun from the
-  same `series.json` and get the same bytes, with every choice that can
-  move r argued and tested rather than tuned.
+  same `series.json`, with every choice that can move r argued and
+  tested rather than tuned. The same publish on the same platform with
+  the locked environment (`uv.lock`) gives byte-identical files; on
+  another platform the rounded values are expected to match, but figure
+  bytes and band percentiles may differ (`logistic.json` records the
+  environment).
 - **Where in this repo:** `analysis/logistic.py` (`R_BOUNDS`,
   `K_BOUNDS`, `A0_BOUNDS`, the start grid, `PROFILE_LEVEL`,
   `profile_cutoff()`, `profile_interval()`), `analysis/outbreak_2024.py`
@@ -420,3 +434,23 @@ enforced in this repo. Anything not implemented yet says **planned**.
   `analysis/figures.py`, `smolf analysis logistic`;
   `tests/test_logistic.py`, `tests/test_outbreak_2024.py`,
   `tests/test_analysis_outputs.py`, `tests/test_analysis_cli.py`.
+
+## 22. The study figures speak Spanish too
+
+- **Rule:** `smolf analysis logistic` writes each figure in English and
+  in Spanish (`*_es`), from the same study, with the same numbers. The
+  Spanish text is confined to the marked block in `analysis/figures.py`.
+  The CSVs, `logistic.json` and `README.txt` stay English. This extends
+  the exception of §19.
+- **Why:** the article may go to a Spanish-language venue, and endho.mx's
+  readers are mostly Spanish-speaking. A translation outside smolf would
+  redraw the figure, and the drawn numbers could drift from the study's.
+  Numbers keep the decimal point (es-MX, as §19 argues). A figure carries
+  no gloss, so the Spanish labels describe the scene status in words
+  ("escena completa") instead of showing the `FULL` code; the CSVs and
+  JSON keep the English codes. Month names come from fixed lists, not
+  the process locale.
+- **Where in this repo:** `analysis/figures.py` (`TEXT_EN`, `TEXT_ES`,
+  `ROW_LABELS_ES`, `MONTHS_ES`, `render_figures()`),
+  `tests/test_analysis_outputs.py`, `docs/method.md` §12,
+  `docs/figures/logistic_2024/`.

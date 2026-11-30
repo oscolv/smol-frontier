@@ -16,10 +16,15 @@ rules in `docs/decisions.md`.
   outbreak (issue #123). From a verified publish it writes
   `logistic.json` (r, K, A0 with profile-likelihood intervals, fit
   quality, forward check, diagnostics), `models.csv`, `robustness.csv`,
-  `profiles.csv`, `band.csv`, the article figures F1–F3 (PNG and PDF),
-  `README.txt` and `SHA256SUMS` to `outputs/analysis/logistic_2024/`,
-  outside the contract; byte-identical from the same publish. The
-  figures need the optional `figures` extra (`uv sync --extra figures`);
+  `profiles.csv`, `band.csv`, the article figures F1–F3 (PNG and PDF)
+  in English and in Spanish (`F1_fit_es.png`, …), `README.txt` and
+  `SHA256SUMS` to `outputs/analysis/logistic_2024/`, outside the
+  contract. The same publish on the same platform with the locked
+  environment (`uv.lock`) gives byte-identical files; on another
+  platform the rounded values are expected to match, but figure bytes
+  and band percentiles may differ (`logistic.json` records the
+  environment). The figures of the reference run are committed under
+  `docs/figures/logistic_2024/en/` and `es/`. The figures need the optional `figures` extra (`uv sync --extra figures`);
   without it the command exits 5. Method in `docs/method.md` §12,
   decisions in `docs/decisions.md` §21.
 - Contract 3.5.0: `series.json` gains `growth_fit`, required and

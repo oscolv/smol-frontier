@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
-import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -295,16 +295,13 @@ def test_analysis_dir_follows_smolf_data_dir(
 
 def test_command_is_registered_when_run_as_module() -> None:
     """``python -m smol_frontier.cli`` registers the command before ``app()``."""
-    # WHY: CI forces colour (FORCE_COLOR), and Rich then splits "--run" with
-    #   ANSI codes; the help is read here as plain text.
-    env = {k: v for k, v in os.environ.items() if k != "FORCE_COLOR"}
-    env["NO_COLOR"] = "1"
     result = subprocess.run(
         [sys.executable, "-m", "smol_frontier.cli", "analysis", "logistic", "--help"],
         capture_output=True,
         text=True,
         check=False,
-        env=env,
     )
     assert result.returncode == 0, result.stderr
-    assert "--run" in result.stdout
+    # WHY: Typer forces a styled terminal under GITHUB_ACTIONS (and
+    #   FORCE_COLOR), splitting "--run" with ANSI codes; read it as plain text.
+    assert "--run" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)

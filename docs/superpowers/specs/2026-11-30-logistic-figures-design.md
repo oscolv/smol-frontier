@@ -107,10 +107,14 @@ Same content and styling as the article set, Spanish labels. The author
 reviews the wording (e.g. "Pérdida de Huber" capitalisation, "escena
 completa" vs the `FULL` code) before it is committed.
 
-### Contract 3.6.0: `growth_fit` additions
-All optional-to-null together with the block (null when `growth_fit` is
-null). Proposed fields (names are the builder's to finalise, keeping the
-existing style):
+### Contract 3.6.0: `growth_curve`, next to `growth_fit`
+Changed while planning (Claude's call): the data goes in a new top-level
+`growth_curve` object, not inside `growth_fit`. `growth_fit` is
+`additionalProperties: false` in the 3.5.0 schema, so new fields inside it
+would make every 3.5 validator (endho-web's copy included) reject a 3.6
+`series.json`; the top level accepts unknown fields, so a new field there
+keeps the change minor. `growth_curve` is null exactly when `growth_fit`
+is null. Fields:
 
 - `a0_ha`: A0 of the main fit (2 decimals). t = 0 is `window.start`.
 - `points`: the fitted scenes only (the n FULL scenes in the window),

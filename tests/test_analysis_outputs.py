@@ -1,0 +1,214 @@
+"""Output files and figures of the 2024 logistic study (issue #123)."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import sys
+from dataclasses import replace
+
+import pytest
+
+from smol_frontier import __version__
+from smol_frontier.analysis.figures import FIGURES, render_figures
+from smol_frontier.analysis.logistic import profile_cutoff
+from smol_frontier.analysis.outbreak_2024 import BOOTSTRAP_SEED, run_study
+from smol_frontier.analysis.outputs import ANALYSIS_FILES, study_files
+
+SHA = "f" * 64
+RUN_ID = "20261119T200232"
+SERIES_SHA = "a4f0473ffec7e28e63a9ab9a71c7a2b172511fbd3d0f0a2c91715a211a91dad5"
+
+
+@pytest.fixture(scope="module")
+def small_study(logistic_scenes):
+    return run_study(logistic_scenes, bootstrap_b=50)
+
+
+@pytest.fixture(scope="module")
+def doc(logistic_scenes) -> dict:
+    return {
+        "run_id": RUN_ID,
+        "series_sha256": SERIES_SHA,
+        "smolf_version": "0.0.0-not-the-analyser",
+        "scenes": logistic_scenes,
+    }
+
+
+@pytest.fixture(scope="module")
+def files(small_study, doc) -> dict[str, bytes]:
+    return study_files(small_study, doc, SHA)
+
+
+def _csv(data: bytes) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(data.decode("ascii"))))
+
+
+def test_study_files_are_deterministic(small_study, doc, files):
+    assert study_files(small_study, doc, SHA) == files
+
+
+def test_study_files_are_exactly_the_analysis_files(files):
+    assert set(files) == ANALYSIS_FILES
+    assert {f"{n}.{e}" for n in FIGURES for e in ("png", "pdf")} <= ANALYSIS_FILES
+
+
+def test_logistic_json_reads_the_study(small_study, files):
+    doc = json.loads(files["logistic.json"])
+    assert files["logistic.json"].endswith(b"}\n")
+    assert doc["run_id"] == RUN_ID
+    assert doc["series_sha256"] == SERIES_SHA
+    assert doc["series_json_sha256"] == SHA
+    assert doc["smolf_version"] == __version__
+    assert doc["column"] == "hyacinth_corrected_ha"
+    assert doc["window"] == {"start": "2024-07-29", "end": "2025-01-15"}
+    assert doc["t0"] == "2024-07-29"
+    assert doc["n"] == 17
+    assert doc["error_model"] == "lognormal"
+    assert doc["r_per_day"] == round(small_study.main.r, 6)
+    assert doc["r_ci95"]["low"] == pytest.approx(0.03641, abs=3e-4)
+    assert doc["doubling_days"] == pytest.approx(15.71, abs=0.005)
+    assert doc["k_ha"] == pytest.approx(766.48, abs=0.005)
+    assert doc["aicc"] == round(small_study.models[0].aicc, 3)
+    assert doc["profile_cutoff"] == round(profile_cutoff(17, 3), 3) == 4.83
+    assert doc["r_squared"] == round(small_study.r2, 4)
+    assert doc["forward"]["cut"] == "2024-11-21"
+    assert doc["forward"]["n"] == 8
+    assert set(doc["diagnostics"]) == {
+        "durbin_watson",
+        "shapiro_p",
+        "shapiro_p_without_2024_12_11",
+    }
+    assert doc["bootstrap"] == {
+        "b": 50,
+        "seed": BOOTSTRAP_SEED,
+        "n_failed": small_study.band[1].n_failed,
+    }
+
+
+def test_logistic_json_has_null_bound_when_profile_does_not_cross(small_study, doc):
+    open_k = replace(small_study, k_ci=(small_study.k_ci[0], None))
+    open_r = replace(small_study, r_ci=(None, small_study.r_ci[1]))
+    k_doc = json.loads(study_files(open_k, doc, SHA)["logistic.json"])
+    r_doc = json.loads(study_files(open_r, doc, SHA)["logistic.json"])
+    assert k_doc["k_ci95"]["high"] is None
+    assert k_doc["k_ci95"]["low"] is not None
+    assert r_doc["r_ci95"]["low"] is None
+    # The upper doubling bound comes from the lower r bound.
+    assert r_doc["doubling_ci95"]["high"] is None
+
+
+def test_models_and_robustness_csvs(small_study, files):
+    models = _csv(files["models.csv"])
+    assert [row["model"] for row in models] == [m.name for m in small_study.models]
+    assert list(models[0]) == [
+        "model",
+        "error",
+        "k_fixed",
+        "r_per_day",
+        "r_ci95_low",
+        "r_ci95_high",
+        "k_ha",
+        "a0_ha",
+        "aicc",
+        "delta_aicc",
+        "loo_rmse_ha",
+        "forward_n",
+        "forward_bias_ha",
+        "forward_bias_se_ha",
+        "forward_rmse_ha",
+    ]
+    fixed = {row["model"]: row for row in models}["k_fixed_866_42"]
+    assert fixed["k_ha"] == "866.42"
+    assert fixed["delta_aicc"] == "0.000"
+    assert b"\r" not in files["models.csv"]
+
+    robust = _csv(files["robustness.csv"])
+    assert [row["case"] for row in robust] == [r.name for r in small_study.robustness]
+    assert list(robust[0]) == [
+        "case",
+        "loss",
+        "f_scale",
+        "r_per_day",
+        "r_ci95_low",
+        "r_ci95_high",
+        "k_ha",
+        "a0_ha",
+    ]
+    assert robust[0]["f_scale"] == "0.15"
+
+
+def test_none_bound_is_an_empty_cell(small_study, doc):
+    row = small_study.models[0]
+    open_row = replace(row, r_ci=(row.r_ci[0], None))
+    study = replace(small_study, models=[open_row, *small_study.models[1:]])
+    models = _csv(study_files(study, doc, SHA)["models.csv"])
+    assert models[0]["r_ci95_high"] == ""
+
+
+def test_profiles_and_band_csvs(small_study, files):
+    profiles = _csv(files["profiles.csv"])
+    assert list(profiles[0]) == ["parameter", "value", "deviance"]
+    assert [p["parameter"] for p in profiles] == ["r"] * 81 + ["k"] * 81
+    band = _csv(files["band.csv"])
+    assert list(band[0]) == ["day", "date", "fit_ha", "low_ha", "high_ha"]
+    assert [b["day"] for b in band] == [str(d) for d in range(171)]
+    assert band[0]["date"] == "2024-07-29"
+    assert band[-1]["date"] == "2025-01-15"
+    assert float(band[0]["low_ha"]) <= float(band[0]["fit_ha"])
+
+
+def test_sha256sums_lists_every_other_file(files):
+    lines = files["SHA256SUMS"].decode("ascii").splitlines()
+    listed = {}
+    for line in lines:
+        digest, name = line.split("  ")
+        listed[name] = digest
+    assert set(listed) == ANALYSIS_FILES - {"SHA256SUMS"}
+    assert [line.split("  ")[1] for line in lines] == sorted(listed)
+    for name, digest in listed.items():
+        assert hashlib.sha256(files[name]).hexdigest() == digest
+
+
+def test_readme_gives_provenance_and_rerun(files):
+    text = files["README.txt"].decode("ascii")
+    assert max(len(line) for line in text.splitlines()) <= 79
+    for needle in (
+        RUN_ID,
+        SERIES_SHA,
+        SHA,
+        __version__,
+        "CC BY 4.0",
+        "uv sync --extra figures && \\\n",
+        "uv run smolf analysis logistic --run " + RUN_ID,
+    ):
+        assert needle in text
+    for name in ANALYSIS_FILES - {"README.txt"}:
+        assert name in text
+
+
+def test_figures_are_written_and_readable(small_study):
+    files = render_figures(small_study)
+    assert set(files) == {f"{n}.{e}" for n in FIGURES for e in ("png", "pdf")}
+    for name in FIGURES:
+        assert files[f"{name}.png"].startswith(b"\x89PNG")
+        assert files[f"{name}.pdf"].startswith(b"%PDF")
+    assert render_figures(small_study) == files  # byte-identical
+
+
+def test_figures_draw_open_bounds(small_study):
+    open_k = replace(small_study, k_ci=(small_study.k_ci[0], None))
+    row = small_study.robustness[0]
+    open_r = replace(
+        small_study,
+        robustness=[replace(row, r_ci=(None, None)), *small_study.robustness[1:]],
+    )
+    assert set(render_figures(open_k)) == set(render_figures(open_r))
+
+
+def test_render_figures_needs_matplotlib(small_study, monkeypatch):
+    monkeypatch.setitem(sys.modules, "matplotlib", None)
+    with pytest.raises(ImportError):
+        render_figures(small_study)

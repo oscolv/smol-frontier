@@ -21,8 +21,14 @@ dependencies = [
 [project.scripts]
 smolf = "smol_frontier.cli:app"
 
+[project.optional-dependencies]
+figures = [
+    "matplotlib==3.11.2",
+]
+
 [dependency-groups]
 dev = [
+    "matplotlib==3.11.2",
     "pytest==9.2.0",
     "responses==0.26.3",
     "ruff==0.17.3",

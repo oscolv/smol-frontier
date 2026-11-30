@@ -158,6 +158,7 @@ class Study:
     profiles: dict[str, tuple[np.ndarray, np.ndarray]]
     band: tuple[np.ndarray, Band]
     raw_fit: Fit
+    bootstrap_b: int  # replicates drawn for the band (seed BOOTSTRAP_SEED)
 
 
 def _days(d: date) -> float:
@@ -277,6 +278,7 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
         profiles=profiles,
         band=(grid, band),
         raw_fit=raw_fit,
+        bootstrap_b=bootstrap_b,
     )
 
 

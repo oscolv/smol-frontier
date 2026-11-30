@@ -1,0 +1,274 @@
+"""Article figures of the 2024 logistic study (issue #123): F1, F2, F3.
+
+Every label and value is read from the ``Study``; nothing is typed in. Each
+figure is returned as the bytes of a 300 dpi PNG and a PDF, byte-identical
+across calls and processes. matplotlib is an optional dependency (the
+``figures`` extra): it is imported only when ``render_figures`` runs, so the
+rest of the package works without it.
+"""
+
+from __future__ import annotations
+
+import io
+from datetime import timedelta
+
+import numpy as np
+
+from smol_frontier.analysis.logistic import profile_cutoff
+from smol_frontier.analysis.outbreak_2024 import (
+    K_FIXED,
+    WINDOW_END,
+    WINDOW_START,
+    Study,
+)
+
+FIGURES = ("F1_fit", "F2_robustness_r", "F3_profiles")
+
+# Raster resolution. WHY: 300 dpi is the minimum most journals ask for in
+# line art with shading; the PDF is the vector version of the same figure.
+DPI = 300
+
+# Figure sizes in inches. WHY: 6.85 in (174 mm) is a full-width two-column
+# journal figure; F2 has one row per model and fits a 4.5 in column.
+F1_SIZE = (6.85, 2.9)
+F2_SIZE = (4.5, 3.0)
+F3_SIZE = (6.85, 2.6)
+
+# rc settings applied on top of matplotlib's built-in defaults. WHY: the
+# built-in defaults (not the user's matplotlibrc) and DejaVu Sans, which ships
+# with matplotlib, keep the bytes independent of the machine; Type 42 fonts
+# keep the PDF text editable, as journals ask.
+RC = {
+    "font.family": "DejaVu Sans",
+    "font.size": 7.5,
+    "axes.linewidth": 0.6,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "xtick.major.width": 0.6,
+    "ytick.major.width": 0.6,
+    "legend.frameon": False,
+    "pdf.fonttype": 42,
+}
+
+# Metadata written into the files. WHY: matplotlib stamps its version and the
+# wall-clock date by default; dropping them makes the bytes reproducible.
+PNG_METADATA = {"Software": None}
+PDF_METADATA = {"CreationDate": None, "Producer": None, "Creator": None}
+
+# Colours (light-mode categorical slots of a colour-blind-checked palette).
+# WHY: the main fit carries the blue; sensitivity curves also differ by line
+# style, so identity never rests on colour alone. Observations stay near-black.
+MAIN = "#257de0"
+BAND = "#b6d5f8"
+OBSERVED = "#222222"
+EXCLUDED = "#f47230"
+SENSITIVITY = ("#f47230", "#00a888", "#d28e05")
+SENSITIVITY_STYLES = ("--", ":", "-.")
+NEUTRAL = "#6f6f6f"
+WINDOW_SHADE = "#efefef"
+
+# Days of axis margin around the window in F1. WHY: shows the shaded window's
+# edges instead of letting them coincide with the axes.
+F1_MARGIN_DAYS = 8
+
+# Label of the scenes drawn but not fitted (issue #123, F1).
+EXCLUDED_LABEL = "lower bound, not fitted"
+# Suffix of robustness rows in F2. WHY: their r interval profiles a robust
+# objective (or a reduced sample), not a likelihood, so it is approximate.
+APPROX_SUFFIX = " (approx. CI)"
+
+
+def _figure(size: tuple[float, float], **kwargs):
+    from matplotlib.figure import Figure
+
+    return Figure(figsize=size, layout="constrained", **kwargs)
+
+
+def _save(fig) -> tuple[bytes, bytes]:
+    png, pdf = io.BytesIO(), io.BytesIO()
+    fig.savefig(png, format="png", dpi=DPI, metadata=PNG_METADATA)
+    fig.savefig(pdf, format="pdf", dpi=DPI, metadata=PDF_METADATA)
+    return png.getvalue(), pdf.getvalue()
+
+
+def _dates(days: np.ndarray) -> list:
+    return [WINDOW_START + timedelta(days=int(d)) for d in days]
+
+
+def _f1(study: Study):
+    import matplotlib.dates as mdates
+
+    fig = _figure(F1_SIZE)
+    axes = fig.subplots(1, 2)
+    grid, band = study.band
+    days = _dates(grid)
+    main = study.main
+    fit_label = (
+        f"logistic fit: r = {main.r:.4f} /day, K = {main.k:.0f} ha,\n"
+        f"RMSE = {study.rmse:.1f} ha, n = {study.window.t.size}"
+    )
+    sensitivity = study.models[1:]
+    for ax, scale in zip(axes, ("linear", "log"), strict=True):
+        ax.axvspan(
+            WINDOW_START, WINDOW_END, color=WINDOW_SHADE, lw=0, label="fitted window"
+        )
+        ax.fill_between(
+            days, band.low, band.high, color=BAND, lw=0, label="95 % bootstrap band"
+        )
+        for row, colour, style in zip(
+            sensitivity, SENSITIVITY, SENSITIVITY_STYLES, strict=False
+        ):
+            ax.plot(
+                days,
+                row.fit.predict(grid),
+                color=colour,
+                ls=style,
+                lw=0.8,
+                label=f"{row.name} (r = {row.fit.r:.4f})",
+            )
+        ax.plot(days, main.predict(grid), color=MAIN, lw=1.6, label=fit_label)
+        ax.plot(
+            study.window.dates,
+            study.window.a,
+            "o",
+            color=OBSERVED,
+            ms=3.5,
+            label="FULL scene (fitted)",
+        )
+        if study.window.excluded:
+            ax.plot(
+                [d for d, _, _ in study.window.excluded],
+                [a for _, a, _ in study.window.excluded],
+                "^",
+                mfc="none",
+                mec=EXCLUDED,
+                mew=0.9,
+                ms=4.5,
+                label=EXCLUDED_LABEL,
+            )
+        ax.set_yscale(scale)
+        ax.set_xlim(
+            WINDOW_START - timedelta(days=F1_MARGIN_DAYS),
+            WINDOW_END + timedelta(days=F1_MARGIN_DAYS),
+        )
+        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
+        ax.set_ylabel(f"hyacinth area (ha, {scale} scale)")
+    axes[0].set_ylim(bottom=0)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside right center", fontsize=6.5)
+    return fig
+
+
+def _interval_text(low: float | None, high: float | None, fmt: str) -> str:
+    def side(v: float | None) -> str:
+        return "open" if v is None else format(v, fmt)
+
+    return f"[{side(low)}, {side(high)}]"
+
+
+def _f2(study: Study):
+    rows = [(m.name, m.fit.r, m.r_ci, False) for m in study.models]
+    rows += [(r.name + APPROX_SUFFIX, r.fit.r, r.r_ci, True) for r in study.robustness]
+    fig = _figure(F2_SIZE)
+    ax = fig.subplots()
+    points = [r for _, r, _, _ in rows]
+    bounds = [b for _, _, ci, _ in rows for b in ci if b is not None]
+    span = max(bounds + points) - min(bounds + points)
+    left = min(bounds + points) - 0.08 * span
+    right = max(bounds + points) + 0.08 * span
+    ax.axvline(study.main.r, color=MAIN, lw=0.6, ls=":")
+    for i, (_, r, (low, high), approx) in enumerate(rows):
+        y = len(rows) - 1 - i
+        colour = MAIN if i == 0 else (NEUTRAL if approx else OBSERVED)
+        ax.plot(
+            [left if low is None else low, right if high is None else high],
+            [y, y],
+            color=colour,
+            lw=1.6 if i == 0 else 0.9,
+        )
+        for bound, edge, marker in ((low, left, "<"), (high, right, ">")):
+            if bound is None:
+                ax.plot(edge, y, marker, color=colour, ms=4)
+        ax.plot(
+            r,
+            y,
+            "o" if not approx else "s",
+            color=colour,
+            mfc=colour if not approx else "white",
+            ms=5 if i == 0 else 4,
+        )
+    ax.set_xlim(left, right)
+    ax.set_yticks(range(len(rows)))
+    labels = ax.set_yticklabels([name for name, _, _, _ in reversed(rows)])
+    labels[-1].set_fontweight("bold")
+    labels[-1].set_color(MAIN)
+    ax.set_xlabel("r (per day), point estimate and 95 % profile interval")
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    return fig
+
+
+def _f3(study: Study):
+    fig = _figure(F3_SIZE)
+    axes = fig.subplots(1, 2)
+    cutoff = profile_cutoff(study.window.t.size, study.main.n_free)
+    panels = (
+        ("r", "r (per day)", study.main.r, study.r_ci, ".4f"),
+        ("k", "K (ha)", study.main.k, study.k_ci, ".0f"),
+    )
+    for ax, (key, xlabel, estimate, (low, high), fmt) in zip(axes, panels, strict=True):
+        values, deviance = study.profiles[key]
+        ax.plot(values, deviance, color=MAIN, lw=1.4, label="profile deviance")
+        ax.axhline(
+            cutoff, color=OBSERVED, lw=0.7, ls="--", label=f"cut-off {cutoff:.3f}"
+        )
+        # An open side runs to the end of the profiled range.
+        ax.axvspan(
+            values[0] if low is None else low,
+            values[-1] if high is None else high,
+            color=BAND,
+            lw=0,
+            label=f"95 % interval {_interval_text(low, high, fmt)}",
+        )
+        ax.axvline(estimate, color=MAIN, lw=0.6, ls=":")
+        if key == "k":
+            for (name, k), colour, style in zip(
+                K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=False
+            ):
+                ax.axvline(k, color=colour, lw=0.9, ls=style, label=name)
+                ax.plot(k, np.interp(k, values, deviance), "o", color=colour, ms=3.5)
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel("deviance  n ln(S / S_min)")
+        ax.set_ylim(bottom=0)
+        # WHY an opaque frame: the legend sits over the shaded interval, which
+        # would hide the interval's own legend patch.
+        ax.legend(
+            loc="upper center",
+            fontsize=6.5,
+            frameon=True,
+            framealpha=1.0,
+            facecolor="white",
+            edgecolor="none",
+        )
+    return fig
+
+
+def render_figures(study: Study) -> dict[str, bytes]:
+    """``F1_fit.png``, ``F1_fit.pdf``, ... for every name of ``FIGURES``.
+
+    Raises ``ImportError`` when matplotlib is not installed.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    builders = {"F1_fit": _f1, "F2_robustness_r": _f2, "F3_profiles": _f3}
+    files: dict[str, bytes] = {}
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        matplotlib.rcParams.update(RC)
+        for name in FIGURES:
+            png, pdf = _save(builders[name](study))
+            files[f"{name}.png"] = png
+            files[f"{name}.pdf"] = pdf
+    return files

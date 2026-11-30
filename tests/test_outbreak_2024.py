@@ -8,10 +8,8 @@ from its ``series.json``. They are the author's data, licensed CC BY 4.0.
 
 from __future__ import annotations
 
-import csv
 import math
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -23,29 +21,15 @@ from smol_frontier.analysis.outbreak_2024 import (
     select_window,
 )
 
-FIXTURE = Path(__file__).parent / "fixtures" / "logistic_2024_window.csv"
-
 # The comparison and robustness tables publish r to 5 decimals, so rel 1e-4
 # (about 4e-6) is tighter than their rounding; they are checked to half a unit
 # of the last published digit. The main r has a 7-digit reference (0.0441180).
 R_TABLE_ABS = 5e-6
 
 
-def _load_scenes() -> list[dict]:
-    scenes = []
-    with FIXTURE.open(newline="") as fh:
-        for row in csv.DictReader(fh):
-            scene: dict = {"date": row["date"], "display_status": row["display_status"]}
-            scene["quality_light"] = row["quality_light"]
-            for key in ("valid_frac", "hyacinth_corrected_ha", "hyacinth_raw_ha"):
-                scene[key] = float(row[key]) if row[key] else None
-            scenes.append(scene)
-    return scenes
-
-
 @pytest.fixture(scope="module")
-def scenes() -> list[dict]:
-    return _load_scenes()
+def scenes(logistic_scenes) -> list[dict]:
+    return logistic_scenes
 
 
 @pytest.fixture(scope="module")

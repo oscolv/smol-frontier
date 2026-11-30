@@ -4,12 +4,25 @@ import numpy as np
 import pytest
 
 from smol_frontier.analysis.logistic import (
+    Band,
     Fit,
     FitFailed,
+    ForwardResult,
     aicc,
+    bootstrap_band,
+    durbin_watson,
     fit_logistic,
+    forward_validation,
     log_likelihood,
+    log_residuals,
     logistic,
+    loo_rmse,
+    profile_curve,
+    profile_cutoff,
+    profile_deviance,
+    profile_interval,
+    r_squared,
+    rmse_ha,
 )
 
 T = np.arange(0, 170, 10.0)
@@ -113,3 +126,142 @@ def test_fit_is_frozen():
     )
     with pytest.raises(AttributeError):
         fit.r = 0.05  # type: ignore[misc]
+
+
+# --- Task 2: profile intervals, validation, diagnostics, bootstrap ---------
+
+
+def test_cutoff_for_17_scenes():
+    assert profile_cutoff(17, 3) == pytest.approx(4.830, abs=5e-4)
+
+
+def test_deviance_is_zero_at_the_estimate():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    assert profile_deviance(T, a, fit, "r", fit.r) == pytest.approx(0.0, abs=1e-6)
+    assert profile_deviance(T, a, fit, "k", fit.k) == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("param", ["r", "k"])
+def test_deviance_at_bounds_equals_cutoff(param):
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    low, high = profile_interval(T, a, fit, param)
+    assert low is not None and high is not None
+    estimate = getattr(fit, param)
+    assert low < estimate < high
+    for bound in (low, high):
+        assert profile_deviance(T, a, fit, param, bound) == pytest.approx(
+            profile_cutoff(T.size, 3), abs=1e-3
+        )
+
+
+def test_profile_r_on_k_fixed_fit_uses_two_parameters():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a, k_fixed=780.0)
+    low, high = profile_interval(T, a, fit, "r")
+    assert low < fit.r < high
+    assert profile_deviance(T, a, fit, "r", high) == pytest.approx(
+        profile_cutoff(T.size, 2), abs=1e-3
+    )
+
+
+def test_profile_k_on_k_fixed_fit_is_an_error():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a, k_fixed=780.0)
+    with pytest.raises(ValueError):
+        profile_deviance(T, a, fit, "k", 800.0)
+
+
+def test_one_sided_null_when_profile_never_crosses():
+    # data still rising at the last scene: K's upper bound is None
+    t_early = np.arange(0, 70, 5.0)
+    rng = np.random.default_rng(3)
+    a_early = logistic(t_early, 0.045, 780.0, 20.0) * np.exp(
+        rng.normal(0, 0.1, t_early.size)
+    )
+    fit_early = fit_logistic(t_early, a_early)
+    _, high = profile_interval(t_early, a_early, fit_early, "k")
+    assert high is None
+
+
+def test_profile_curve_matches_pointwise_deviance():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    values = np.array([0.04, fit.r, 0.05])
+    curve = profile_curve(T, a, fit, "r", values)
+    assert curve.shape == values.shape
+    for v, d in zip(values, curve, strict=True):
+        assert d == pytest.approx(profile_deviance(T, a, fit, "r", v), abs=1e-9)
+
+
+def test_robust_fit_profile_uses_its_own_objective():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a, loss="huber", f_scale=0.15)
+    assert fit.f_scale == 0.15
+    assert profile_deviance(T, a, fit, "r", fit.r) == pytest.approx(0.0, abs=1e-6)
+    low, high = profile_interval(T, a, fit, "r")
+    assert low < fit.r < high
+
+
+def test_durbin_watson_of_alternating_residuals_is_near_4():
+    e = np.array([1.0, -1.0] * 10)
+    assert durbin_watson(e) == pytest.approx(4.0 * 19 / 20)
+    assert durbin_watson(np.ones(10)) == pytest.approx(0.0)
+
+
+def test_log_residuals_are_model_minus_obs():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    np.testing.assert_allclose(
+        log_residuals(fit, T, a), np.log(fit.predict(T)) - np.log(a)
+    )
+
+
+def test_rmse_and_r_squared_in_hectares():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    err = fit.predict(T) - a
+    assert rmse_ha(fit, T, a) == pytest.approx(np.sqrt(np.mean(err**2)))
+    expected = 1 - np.sum(err**2) / np.sum((a - a.mean()) ** 2)
+    assert r_squared(fit, T, a) == pytest.approx(expected)
+
+
+def test_loo_rmse_is_at_least_the_in_sample_rmse():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    assert loo_rmse(T, a, fit) > rmse_ha(fit, T, a)
+
+
+def test_loo_rmse_keeps_k_fixed():
+    a = logistic(T, 0.045, 780.0, 20.0)
+    fit = fit_logistic(T, a, k_fixed=780.0)
+    assert loo_rmse(T, a, fit) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_forward_validation_sign_is_pred_minus_obs():
+    a = logistic(T, 0.045, 780.0, 20.0)
+    fit = fit_logistic(T, a)
+    a_late = a.copy()
+    a_late[T > 100] -= 50.0  # observed below the curve -> positive bias
+    result = forward_validation(T, a_late, fit, 100.0)
+    assert isinstance(result, ForwardResult)
+    assert result.n == int(np.sum(T > 100))
+    assert result.bias == pytest.approx(50.0, abs=1e-3)
+    assert result.bias_se == pytest.approx(0.0, abs=1e-3)
+    assert result.rmse == pytest.approx(50.0, abs=1e-3)
+
+
+def test_bootstrap_band_is_deterministic_and_brackets_fit():
+    a = _lognormal(0.1)
+    fit = fit_logistic(T, a)
+    grid = np.linspace(0, 160, 9)
+    one = bootstrap_band(T, a, fit, grid, b=30, seed=20241216)
+    two = bootstrap_band(T, a, fit, grid, b=30, seed=20241216)
+    assert isinstance(one, Band)
+    np.testing.assert_array_equal(one.low, two.low)
+    np.testing.assert_array_equal(one.high, two.high)
+    assert one.n_failed == two.n_failed == 0
+    curve = fit.predict(grid)
+    assert np.all(one.low <= curve) and np.all(curve <= one.high)
+    assert np.all(one.low < one.high)

@@ -46,6 +46,12 @@ Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).
   written in d⁻¹. No fitted value changes. See `docs/method.md` 12 and
   `docs/decisions.md` 22.
 
+### Fixed
+
+- `smolf export series-csv --help` lists `hydro_inputs.zip` and says the
+  export also reads the hydrology inputs and the SIH level record, and
+  refuses a level that no longer matches a published scene (issue #129).
+
 ## [0.16.0] - 2026-11-30
 
 Contract: schema 3.5.0, changed (minor: `series.json` gains `growth_fit`).

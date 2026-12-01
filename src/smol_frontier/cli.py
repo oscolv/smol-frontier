@@ -587,16 +587,20 @@ def export_series_csv(
     series.csv (one row per series.json scene), series_monthly.csv (the
     monthly medians), README.txt (licence, citation, sources, provenance,
     column dictionary), LEEME.txt (the same in Spanish),
-    reservoir_outline.zip (the reservoir polygon as a shapefile) and
-    SHA256SUMS (for `sha256sum -c`).
+    reservoir_outline.zip (the reservoir polygon as a shapefile),
+    hydro_inputs.zip (the committed hydrology inputs and the SIH level
+    record as is) and SHA256SUMS (for `sha256sum -c`).
 
-    Reads the published contract and the committed AOI polygon (which must
-    give latest.json's reservoir area): publish.json must validate, and
-    series.json and latest.json must hash to their publish.json entries,
-    pass their schemas and belong to the same run. Refuses (exit 2) any
-    failure, an --out that is a file or inside the publish directory, and an
-    --out holding files the export does not own; a refusal writes nothing. The output directory is replaced
-    atomically and the same publish gives byte-identical files.
+    Reads the published contract, the committed AOI polygon (which must
+    give latest.json's reservoir area), the committed data/hydro inputs and
+    the SIH level record (the refreshed copy when it exists): publish.json
+    must validate, series.json and latest.json must hash to their
+    publish.json entries, pass their schemas and belong to the same run, and
+    the level record must give every published scene its published level.
+    Refuses (exit 2) any failure, an --out that is a file or inside the
+    publish directory, and an --out holding files the export does not own;
+    a refusal writes nothing. The output directory is replaced atomically
+    and the same publish gives byte-identical files.
     """
     try:
         out_dir = export_publish(from_dir=from_dir, out_dir=out)

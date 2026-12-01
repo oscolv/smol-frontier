@@ -467,9 +467,10 @@ enforced in this repo. Anything not implemented yet says **planned**.
 
 - **Rule:** `series.json` carries `growth_curve` (contract 3.6.0), the
   main fit of `growth_fit` evaluated on every day of its window with its
-  95 % bootstrap band and the fitted scenes. endho-web draws the linear
-  panel of F1 from it with its own chart component; smolf renders no
-  web image and endho-web computes no curve.
+  95 % bootstrap band, the 95 % profile interval of K and the fitted
+  scenes. endho-web draws the linear panel of F1 from it with its own
+  chart component; smolf renders no web image and endho-web computes no
+  curve.
 - **Why (A or B):** two ways to give the web the figure were weighed. A,
   smolf renders a web image (an SVG per language plus a manifest and a
   staleness check): it looks like matplotlib, not like the site, has no

@@ -406,10 +406,10 @@ time, K, the RMSE, n and the window, or `null` when the window holds
 fewer than 8 `FULL` scenes or the fit fails. `growth_curve`
 (`analysis.outbreak_2024.growth_curve()`, contract 3.6.0) is that same
 main fit drawn day by day over its window, with the 95 % residual-
-bootstrap band of F1 (2000 replicates, fixed seed; 2 decimals) and the
-fitted `FULL` scenes, so the web draws the linear panel of F1 from the
-publish without computing a curve; it is `null` exactly when `growth_fit`
-is.
+bootstrap band of F1 (2000 replicates, fixed seed; 2 decimals), the
+95 % profile interval of K and the fitted `FULL` scenes, so the web
+draws the linear panel of F1 from the publish without computing a
+curve; it is `null` exactly when `growth_fit` is.
 
 Runs do not persist class maps, so the latest scene is re-classified from
 the scene cache after its sha256 matches the record's `cache_sha256` (a

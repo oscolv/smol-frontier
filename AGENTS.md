@@ -46,8 +46,8 @@ The pipeline in order, one line per stage:
   publish time, from one complete run; `series.json` also carries the
   committed `stage_area_curve`, the 2024-06-09 `exposed_bed_example`
   with its raw and corrected PNGs, and the 2024 logistic `growth_fit`
-  with its `growth_curve` (the fitted curve, band and scenes); see
-  `docs/contract.md`)
+  with its `growth_curve` (the fitted curve, band, K interval and
+  scenes); see `docs/contract.md`)
 - Download bundle — `publish/export.py` (`smolf export series-csv`;
   `series.csv`, `series_monthly.csv`, `README.txt`, `LEEME.txt`,
   `reservoir_outline.zip` (`publish/outline.py`, the AOI as a shapefile),

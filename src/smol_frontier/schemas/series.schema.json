@@ -337,6 +337,7 @@
           "additionalProperties": false,
           "required": [
             "a0_ha",
+            "k_ci95",
             "band_level",
             "band_replicates",
             "points",
@@ -346,6 +347,25 @@
             "a0_ha": {
               "description": "Fitted area A0 at the window start (t = 0), ha, 2 decimals. Since 3.6.0.",
               "$ref": "#/$defs/area"
+            },
+            "k_ci95": {
+              "description": "95 % profile-likelihood interval of K of the main fit, ha, 2 decimals; a bound is null when the profile does not cross the cut-off on that side. Since 3.6.0.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "low",
+                "high"
+              ],
+              "properties": {
+                "low": {
+                  "description": "Lower bound of K, or null.",
+                  "$ref": "#/$defs/area_or_null"
+                },
+                "high": {
+                  "description": "Upper bound of K, or null.",
+                  "$ref": "#/$defs/area_or_null"
+                }
+              }
             },
             "band_level": {
               "description": "Pointwise coverage of the band (the 2.5 and 97.5 percentiles of the replicates). Since 3.6.0.",

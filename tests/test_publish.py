@@ -2483,6 +2483,10 @@ def test_series_schema_growth_curve_shape(logistic_series_doc: dict) -> None:
         ],
     }
     publish.validate("series", {**good, "growth_curve": no_band})
+    for open_k in ({"low": None, "high": 946.54}, {"low": 650.24, "high": None}):
+        publish.validate(
+            "series", {**good, "growth_curve": {**block, "k_ci95": open_k}}
+        )
     missing = {k: v for k, v in good.items() if k != "growth_curve"}
     with pytest.raises(publish.ContractInvalid):
         publish.validate("series", missing)
@@ -2491,6 +2495,10 @@ def test_series_schema_growth_curve_shape(logistic_series_doc: dict) -> None:
     bad_blocks += [
         {**block, "extra": 1},
         {**block, "a0_ha": None},
+        {**block, "k_ci95": None},
+        {**block, "k_ci95": {"low": 650.24}},
+        {**block, "k_ci95": {**block["k_ci95"], "mid": 766.48}},
+        {**block, "k_ci95": {**block["k_ci95"], "low": -1}},
         {**block, "band_level": 0.9},
         {**block, "band_replicates": -1},
         {**block, "band_replicates": 1.5},

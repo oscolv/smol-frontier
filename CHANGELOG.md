@@ -16,9 +16,10 @@ Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).
 
 - `series.json` carries `growth_curve` (contract 3.6.0, issue #131): the
   main fit of `growth_fit` evaluated on every day of its window, its 95 %
-  bootstrap band and the fitted `FULL` scenes, so endho-web draws the
-  linear panel of the growth figure from the publish. It is `null`
-  exactly when `growth_fit` is. A publish takes about 4 s longer. See
+  bootstrap band, the 95 % profile interval of K (`k_ci95`) and the
+  fitted `FULL` scenes, so endho-web draws the linear panel of the
+  growth figure from the publish. It is `null` exactly when `growth_fit`
+  is. A publish takes about 4 s longer. See
   `docs/contract.md` and `docs/decisions.md` 23.
 
 ### Changed

@@ -420,19 +420,26 @@ def _ha_or_none(value: float) -> float | None:
 def growth_curve(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> dict | None:
     """The ``growth_curve`` block of series.json: the main fit drawn day by day.
 
-    The fitted FULL scenes, the fitted curve on every day of the window and
-    its bootstrap band, so a consumer draws F1's linear panel without
-    computing anything. ``None`` exactly when ``growth_fit(scenes)`` is.
-    A band day is ``None`` on both sides when every refit failed.
+    The fitted FULL scenes, the fitted curve on every day of the window,
+    its bootstrap band and the profile interval of K, so a consumer draws
+    F1's linear panel without computing anything. ``None`` exactly when ``growth_fit(scenes)`` is.
+    A band day is ``None`` on both sides when every refit failed; a
+    ``k_ci95`` bound is ``None`` when the K profile does not cross the
+    cut-off on that side (as in ``Study.k_ci``).
     """
     published = _published_fit(scenes)
     if published is None:
         return None
     window, main, _ = published
+    k_low, k_high = profile_interval(window.t, window.a, main, "k")
     grid, band = main_band(window, main, bootstrap_b)
     low, high = BAND_PERCENTILES
     return {
         "a0_ha": round_or_none(main.a0, HA_DAYS_DECIMALS),
+        "k_ci95": {
+            "low": round_or_none(k_low, HA_DAYS_DECIMALS),
+            "high": round_or_none(k_high, HA_DAYS_DECIMALS),
+        },
         "band_level": round((high - low) / 100.0, 4),
         "band_replicates": int(bootstrap_b - band.n_failed),
         "points": [

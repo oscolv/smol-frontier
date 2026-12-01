@@ -243,6 +243,12 @@ def test_growth_curve_matches_the_study(scenes, study):
     block = growth_curve(scenes, bootstrap_b=study.bootstrap_b)
     grid, band = study.band
     assert block["a0_ha"] == round(study.main.a0, 2) == pytest.approx(22.51, abs=0.01)
+    assert block["k_ci95"] == {
+        "low": round(study.k_ci[0], 2),
+        "high": round(study.k_ci[1], 2),
+    }
+    assert block["k_ci95"]["low"] == pytest.approx(650.24, abs=0.01)
+    assert block["k_ci95"]["high"] == pytest.approx(946.54, abs=0.01)
     assert block["band_level"] == 0.95
     assert block["band_replicates"] == study.bootstrap_b - band.n_failed
     assert [p["date"] for p in block["points"]] == [
@@ -288,3 +294,19 @@ def test_growth_curve_band_is_null_when_every_refit_fails(scenes, monkeypatch):
     )
     assert all(c["ha"] is not None for c in block["curve"])
     json.dumps(block, allow_nan=False)
+
+
+def test_growth_curve_k_bound_is_null_when_the_profile_does_not_cross(
+    scenes, monkeypatch
+):
+    real = outbreak_2024.profile_interval
+
+    def open_above(t, a, fit, param):
+        low, high = real(t, a, fit, param)
+        return (low, None) if param == "k" else (low, high)
+
+    monkeypatch.setattr(outbreak_2024, "profile_interval", open_above)
+    block = growth_curve(scenes, bootstrap_b=5)
+    assert block["k_ci95"]["high"] is None
+    assert block["k_ci95"]["low"] == pytest.approx(650.24, abs=0.01)
+    assert growth_fit(scenes)["r_ci95"]["high"] is not None

@@ -350,6 +350,9 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 | `growth_fit.rmse_ha` | number ≥ 0, ha | no | Root-mean-square error of the fit in hectares, 2 decimals. |
 | `growth_curve` | object | exactly when `growth_fit` is | The main fit of `growth_fit` drawn day by day, with its bootstrap band and the fitted scenes (see below). Since 3.6.0. |
 | `growth_curve.a0_ha` | number ≥ 0, ha | no | Fitted area A0 at `growth_fit.window.start` (t = 0), 2 decimals. |
+| `growth_curve.k_ci95` | object | no | 95 % profile-likelihood interval of K (`growth_fit.k_ha`) of the main fit. |
+| `growth_curve.k_ci95.low` | number ≥ 0, ha | when the profile does not cross the cut-off below K | Lower bound, 2 decimals. |
+| `growth_curve.k_ci95.high` | number ≥ 0, ha | when the profile does not cross the cut-off above K | Upper bound, 2 decimals. |
 | `growth_curve.band_level` | number, const `0.95` | no | Pointwise coverage of the band: the 2.5th and 97.5th percentiles of the replicate curves. |
 | `growth_curve.band_replicates` | integer ≥ 0 | no | Bootstrap replicates whose refit succeeded and make up the band; `0` when every refit failed. |
 | `growth_curve.points` | array of point objects | no | The scenes fitted: the `FULL` scenes in the window, sorted by date, `growth_fit.n` of them. `LOWER_BOUND` and `HIDDEN` scenes are not listed. |
@@ -471,10 +474,15 @@ evaluated on every day of its window (`curve[].ha`), its 95 %
 residual-bootstrap band (`curve[].band_low_ha`, `curve[].band_high_ha`)
 and the scenes it was fitted to (`points`). `a0_ha` is the fitted
 starting area, the third parameter of the model next to
-`growth_fit.r_per_day` and `growth_fit.k_ha`. The block sits at the top
-level, not inside `growth_fit`, because `growth_fit` is closed
-(`additionalProperties: false`) in the 3.5.0 schema and a 3.5
-validator would reject new keys there.
+`growth_fit.r_per_day` and `growth_fit.k_ha`. `k_ci95` is the 95 %
+profile-likelihood interval of K (r and A0 re-fitted at every K), with
+a bound `null` when the profile does not cross the cut-off on that
+side, as in `growth_fit.r_ci95`; it equals the K interval of
+`logistic.json` on the same publish (650.24–946.54 ha on run
+`20261119T200232`). The block sits at the top level, not inside
+`growth_fit`, because `growth_fit` is closed (`additionalProperties:
+false`) in the 3.5.0 schema and a 3.5 validator would reject new keys
+there.
 
 `growth_curve` is `null` exactly when `growth_fit` is, for the same
 reasons. `points` lists only the fitted `FULL` scenes: the `LOWER_BOUND`
@@ -485,9 +493,10 @@ scenes publishes the same band; replicates whose refit fails are
 dropped, and when every refit fails `band_replicates` is `0` and every
 `band_low_ha` and `band_high_ha` is `null` while `ha` stays filled. The
 refits are iterative, so band values may differ in the last digit
-across platforms (CPU, BLAS, SciPy build); `ha`, `a0_ha` and `points`
-do not depend on them. When `smolf analysis logistic` runs on the same
-publish with its default replicate count, its F1 band is this band.
+across platforms (CPU, BLAS, SciPy build); `ha`, `a0_ha`, `k_ci95` and
+`points` do not depend on them. When `smolf analysis logistic` runs on
+the same publish with its default replicate count, its F1 band is this
+band.
 
 Quality flags (degrading/informational) are not part of 3.6.0.
 
@@ -769,9 +778,10 @@ one of a same-month scene. All of them:
   - `schema_version` 3.6.0 — smolf `v0.17.0` (minor; issue #131):
     `series.json` carries `growth_curve`, the main fit of `growth_fit`
     drawn day by day with its bootstrap band and the fitted scenes
-    (`a0_ha`, `band_level`, `band_replicates`, `points`, `curve`), or
-    `null` exactly when `growth_fit` is. A new top-level property, not a
-    key of `growth_fit` (closed in the 3.5.0 schema). Required (nullable)
+    (`a0_ha`, `k_ci95`, `band_level`, `band_replicates`, `points`,
+    `curve`), or `null` exactly when `growth_fit` is. A new top-level
+    property, not a key of `growth_fit` (closed in the 3.5.0 schema).
+    Required (nullable)
     in the 3.6.0 schema, following the ruling of 3.3.0: a 3.5 schema
     accepts 3.6.0 files and ignores the unknown property. `latest.json`
     and the `publish.json` schema are unchanged. After upgrading, re-run

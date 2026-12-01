@@ -630,7 +630,9 @@ PDF (the TIFFs are not committed):
   additive-error curves lie on top of it and stay in F2 and F3), the
   2024-12-11 scene (the one a robustness case drops) named, and the
   exponential phase marked on the log panel. The legend below states r
-  and K of both curves.
+  and K of both curves. The linear axis reaches past every drawn scene,
+  excluded ones included; a scene of 0 ha is drawn on the linear panel
+  only, as the log axis has no place for it.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
   every model and robustness case, each labelled with its n and with
   its r (3 decimals) in a column at the right; the main fit in bold

@@ -332,3 +332,19 @@ def test_growth_curve_k_bound_is_null_when_the_profile_does_not_cross(
     assert block["k_ci95"]["high"] is None
     assert block["k_ci95"]["low"] == pytest.approx(650.24, abs=0.01)
     assert growth_fit(scenes)["r_ci95"]["high"] is not None
+
+
+def test_growth_blocks_fit_once_and_match_the_builders(logistic_scenes, monkeypatch):
+    from smol_frontier.analysis import outbreak_2024
+
+    calls = []
+    real = outbreak_2024._published_fit
+    monkeypatch.setattr(
+        outbreak_2024,
+        "_published_fit",
+        lambda scenes: calls.append(1) or real(scenes),
+    )
+    fit_block, curve_block = outbreak_2024.growth_blocks(logistic_scenes, bootstrap_b=5)
+    assert len(calls) == 1
+    assert fit_block == outbreak_2024.growth_fit(logistic_scenes)
+    assert curve_block == outbreak_2024.growth_curve(logistic_scenes, bootstrap_b=5)

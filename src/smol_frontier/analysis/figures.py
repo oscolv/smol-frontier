@@ -407,7 +407,7 @@ def _register_fonts() -> None:
     vendored = [e for e in manager.ttflist if Path(e.fname).parent == FONT_DIR]
     others = [e for e in manager.ttflist if Path(e.fname).parent != FONT_DIR]
     manager.ttflist = vendored + others
-    manager._findfont_cached.cache_clear()
+    _clear_font_cache()
     for weight in ("normal", "bold"):
         prop = font_manager.FontProperties(family=FONT_FAMILY, weight=weight)
         found = Path(font_manager.findfont(prop, fallback_to_default=False))
@@ -415,6 +415,31 @@ def _register_fonts() -> None:
             raise RuntimeError(
                 f"{FONT_FAMILY} ({weight}) resolves to {found}, not to {FONT_DIR}"
             )
+
+
+def _clear_font_cache() -> None:
+    """Drop findfont's memo after the font list changed.
+
+    WHY guarded: ``_findfont_cached`` is private to matplotlib; without it
+    there is no memo to clear, and ``_register_fonts`` still checks what
+    the family resolves to.
+    """
+    from matplotlib import font_manager
+
+    cached = getattr(font_manager.fontManager, "_findfont_cached", None)
+    if cached is not None:
+        cached.cache_clear()
+
+
+@contextmanager
+def _restored_fonts(saved: list):
+    from matplotlib import font_manager
+
+    try:
+        yield
+    finally:
+        font_manager.fontManager.ttflist = saved
+        _clear_font_cache()
 
 
 def _figure(size: tuple[float, float], **kwargs):
@@ -505,7 +530,14 @@ def _f1(study: Study, lang: str):
     window = study.window
     rows = {row.name: row for row in study.models}
     scenes = sorted([*zip(window.dates, window.a, strict=True), *window.context])
-    top = max(band.high.max(), max(a for _, a in scenes))
+    # WHY finite and with the excluded scenes: a band with no successful
+    # refit is all NaN, and a doubtful scene above every FULL one must not
+    # fall off the linear panel.
+    top = max(
+        [a for _, a in scenes]
+        + [a for _, a, _ in window.excluded]
+        + band.high[np.isfinite(band.high)].tolist()
+    )
     for ax, scale in zip(axes, ("linear", "log"), strict=True):
         ax.axvspan(WINDOW_START, WINDOW_END, color=WINDOW_SHADE, lw=0, zorder=0)
         ax.fill_between(days, band.low, band.high, color=BAND, lw=0)
@@ -534,9 +566,12 @@ def _f1(study: Study, lang: str):
         # WHY a white edge: a scene on top of a curve stays a separate mark.
         # Scenes outside the window get the same mark as the fitted ones:
         # the shading says which were fitted.
+        # WHY positive only on the log axis: a 0 ha scene outside the window
+        # has no place there; the linear panel still draws it.
+        shown = scenes if scale == "linear" else [(d, a) for d, a in scenes if a > 0]
         (observed,) = ax.plot(
-            [d for d, _ in scenes],
-            [a for _, a in scenes],
+            [d for d, _ in shown],
+            [a for _, a in shown],
             "o",
             color=OBSERVED,
             mec="white",
@@ -546,9 +581,12 @@ def _f1(study: Study, lang: str):
         )
         excluded = []
         if window.excluded:
+            dropped = [(d, a) for d, a, _ in window.excluded]
+            if scale == "log":
+                dropped = [(d, a) for d, a in dropped if a > 0]
             excluded = ax.plot(
-                [d for d, _, _ in window.excluded],
-                [a for _, a, _ in window.excluded],
+                [d for d, _ in dropped],
+                [a for _, a in dropped],
                 "^",
                 mfc="white",
                 mec=OBSERVED,
@@ -766,7 +804,7 @@ def _f3(study: Study, lang: str):
         ax.plot(values, deviance, color=MAIN, lw=MAIN_WIDTH, label=label)
         ax.axhline(cutoff, color=OBSERVED, lw=0.7, ls="--")
         ax.set_xlabel(xlabel)
-        ax.set_xlim(values[0], values[-1])
+        ax.set_xlim(*_profile_xlim(key, values, study))
         ax.set_ylim(0, F3_CUTOFFS_SHOWN * cutoff)
         # WHY a legend under each panel: it carries that panel's estimate
         # and interval, as the reader needs them next to the curve.
@@ -826,6 +864,18 @@ def _f3(study: Study, lang: str):
     return fig
 
 
+def _profile_xlim(key: str, values: np.ndarray, study: Study) -> tuple[float, float]:
+    """F3's x range: the profiled range, widened on the r panel to the r of
+    every K-fixed fit, whose lines and label must stay on the panel."""
+    low, high = float(values[0]), float(values[-1])
+    if key == "r":
+        fixed = [row.fit.r for row in study.models if row.name in K_FIXED]
+        span = high - low
+        low = min(low, min(fixed) - 0.05 * span)
+        high = max(high, max(fixed) + 0.05 * span)
+    return low, high
+
+
 def render_figures(study: Study) -> dict[str, bytes]:
     """Every file of ``figure_files()``: ``F1_fit.eps``, ..., ``F3_profiles_es.pdf``.
 
@@ -836,7 +886,16 @@ def render_figures(study: Study) -> dict[str, bytes]:
 
     builders = {"F1_fit": _f1, "F2_robustness_r": _f2, "F3_profiles": _f3}
     files: dict[str, bytes] = {}
-    with matplotlib.rc_context(), _fixed_creation_date():
+    from matplotlib import font_manager
+
+    # WHY saved and restored: _register_fonts reorders matplotlib's
+    # process-wide font list, which must not outlive the rendering.
+    saved_fonts = list(font_manager.fontManager.ttflist)
+    with (
+        matplotlib.rc_context(),
+        _fixed_creation_date(),
+        _restored_fonts(saved_fonts),
+    ):
         matplotlib.rcdefaults()
         matplotlib.rcParams.update(RC)
         _register_fonts()

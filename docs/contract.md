@@ -495,8 +495,10 @@ dropped, and when every refit fails `band_replicates` is `0` and every
 refits are iterative, so band values may differ in the last digit
 across platforms (CPU, BLAS, SciPy build); `ha`, `a0_ha`, `k_ci95` and
 `points` do not depend on them. When `smolf analysis logistic` runs on
-the same publish with its default replicate count, its F1 band is this
-band.
+the same publish with its default replicate count, its F1 band over the
+window is this band; F1 also continues the curve and band to 2025-03-15
+and draws the scenes around the window, which this block does not
+carry.
 
 Quality flags (degrading/informational) are not part of 3.6.0.
 

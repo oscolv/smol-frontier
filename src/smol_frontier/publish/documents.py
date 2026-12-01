@@ -12,7 +12,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.polygon import orient
 
 from smol_frontier import __version__, aoi, paths, series
-from smol_frontier.analysis.outbreak_2024 import growth_curve, growth_fit
+from smol_frontier.analysis.outbreak_2024 import growth_blocks
 from smol_frontier.config import settings
 from smol_frontier.hydro import levels
 from smol_frontier.publish.aggregates import (
@@ -461,6 +461,7 @@ def series_document(
     ``exposed_bed_example``'s maps are filled in by publish_run.
     """
     scenes = _scene_entries(records)
+    fit_block, curve_block = growth_blocks(scenes)
     return {
         "schema_version": SCHEMA_VERSION,
         "smolf_version": __version__,
@@ -470,6 +471,6 @@ def series_document(
         "monthly": monthly_medians(scenes),
         "stage_area_curve": stage_area_curve(committed),
         "exposed_bed_example": _exposed_bed_example(records),
-        "growth_fit": growth_fit(scenes),
-        "growth_curve": growth_curve(scenes),
+        "growth_fit": fit_block,
+        "growth_curve": curve_block,
     }

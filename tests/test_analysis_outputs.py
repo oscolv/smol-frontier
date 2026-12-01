@@ -512,3 +512,73 @@ def test_f3_puts_k_first_and_names_the_cutoff_and_the_fixed_k(small_study):
 def test_excluded_scenes_are_not_called_lower_bounds():
     assert TEXT_EN["excluded"] == "excluded (doubtful light), not fitted"
     assert TEXT_ES["excluded"] == "excluida (luz dudosa), no ajustada"
+
+
+def test_f1_renders_when_every_refit_failed(small_study):
+    import numpy as np
+
+    from smol_frontier.analysis.logistic import Band
+
+    grid, band = small_study.plot_band
+    empty = np.full(grid.shape, np.nan)
+    study = replace(
+        small_study, plot_band=(grid, Band(empty, empty.copy(), band.n_failed))
+    )
+    linear = _built_figures(study)[0].axes[0]
+    top = linear.get_ylim()[1]
+    assert np.isfinite(top) and top >= max(small_study.window.a)
+
+
+def test_f1_keeps_a_high_excluded_scene_in_view(small_study):
+    window = small_study.window
+    high = (date(2025, 2, 10), 2000.0, "HIDDEN")
+    study = replace(
+        small_study, window=replace(window, excluded=(*window.excluded, high))
+    )
+    linear = _built_figures(study)[0].axes[0]
+    assert linear.get_ylim()[1] > 2000.0
+
+
+def test_f1_log_panel_skips_a_zero_scene(small_study):
+    import matplotlib.dates as mdates
+
+    window = small_study.window
+    zero = (date(2024, 7, 5), 0.0)
+    study = replace(
+        small_study, window=replace(window, context=(zero, *window.context))
+    )
+    linear, log = _built_figures(study)[0].axes[:2]
+
+    def drawn(ax):
+        return {
+            mdates.num2date(x).date()
+            for line in ax.lines
+            if line.get_marker() == "o"
+            for x in line.get_xdata(orig=False)
+        }
+
+    assert date(2024, 7, 5) in drawn(linear)
+    assert date(2024, 7, 5) not in drawn(log)
+
+
+def test_f3_r_panel_shows_k_fixed_r_outside_the_profile(small_study):
+    values, deviance = small_study.profiles["r"]
+    fixed = [row.fit.r for row in small_study.models if row.name in figures.K_FIXED]
+    narrow = values > min(fixed) + 0.002
+    study = replace(
+        small_study,
+        profiles={**small_study.profiles, "r": (values[narrow], deviance[narrow])},
+    )
+    r_ax = _built_figures(study)[2].axes[1]
+    low, high = r_ax.get_xlim()
+    for row in small_study.models:
+        if row.name in figures.K_FIXED:
+            assert low < row.fit.r < high
+
+
+def test_render_figures_restores_the_font_list(small_study):
+    from matplotlib import font_manager
+
+    before = list(font_manager.fontManager.ttflist)
+    render_figures(small_study)
+    assert font_manager.fontManager.ttflist == before

@@ -427,7 +427,10 @@ def growth_fit(scenes: list[dict]) -> dict | None:
     ``None`` when ``_published_fit`` is. Its values equal the matching
     fields of ``logistic.json`` when the study runs on the same scenes.
     """
-    published = _published_fit(scenes)
+    return _fit_block(_published_fit(scenes))
+
+
+def _fit_block(published) -> dict | None:
     if published is None:
         return None
     window, main, r_ci = published
@@ -444,12 +447,30 @@ def growth_curve(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> dict | N
 
     The fitted FULL scenes, the fitted curve on every day of the window,
     its bootstrap band and the profile interval of K, so a consumer draws
-    F1's linear panel without computing anything. ``None`` exactly when ``growth_fit(scenes)`` is.
+    the fit of F1's linear panel over the window without computing
+    anything; F1's curve and band past ``WINDOW_END`` and its scenes
+    outside the window are not here. ``None`` exactly when
+    ``growth_fit(scenes)`` is.
     A band day is ``None`` on both sides when every refit failed; a
     ``k_ci95`` bound is ``None`` when the K profile does not cross the
     cut-off on that side (as in ``Study.k_ci``).
     """
+    return _curve_block(_published_fit(scenes), bootstrap_b)
+
+
+def growth_blocks(
+    scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B
+) -> tuple[dict | None, dict | None]:
+    """``(growth_fit(scenes), growth_curve(scenes, bootstrap_b))``, fitting once.
+
+    WHY: publish needs both blocks, and each builder alone fits the window
+    and profiles r.
+    """
     published = _published_fit(scenes)
+    return _fit_block(published), _curve_block(published, bootstrap_b)
+
+
+def _curve_block(published, bootstrap_b: int) -> dict | None:
     if published is None:
         return None
     window, main, _ = published

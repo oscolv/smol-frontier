@@ -10,6 +10,14 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- The Spanish figures of `smolf analysis logistic` follow the author's
+  review: F2 names the dropped scene «Sin 11 dic 2024», as F1 does, and
+  the robust rows say «escala 0.15» instead of `f_scale`; F3 reads
+  «umbral al 95 %» and SCR for the sum of squared residuals. The English
+  figures and every value are unchanged. See `docs/decisions.md` 22.
+
 ## [0.17.0] - 2026-11-30
 
 Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).

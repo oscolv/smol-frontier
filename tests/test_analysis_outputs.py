@@ -222,10 +222,9 @@ def test_every_row_has_a_readable_label(small_study):
     names = [m.name for m in small_study.models]
     names += [r.name for r in small_study.robustness]
     assert set(names) == set(ROW_LABELS) == set(ROW_LABELS_ES)
-    assert ROW_LABELS_ES["without_2024_12_11"] == "Sin 2024-12-11"
-    assert all(
-        "_" not in label.replace("f_scale", "") for label in ROW_LABELS_ES.values()
-    )
+    assert ROW_LABELS_ES["without_2024_12_11"] == "Sin 11 dic 2024"
+    assert ROW_LABELS_ES["huber_0_15"] == "Pérdida de Huber, escala 0.15"
+    assert all("_" not in label for label in ROW_LABELS_ES.values())
     assert ROW_LABELS["k_fixed_866_42"] == "K fixed at 866.42 ha (episode maximum)"
     assert ROW_LABELS["k_fixed_889_34"] == "K fixed at 889.34 ha (later season)"
     assert ROW_LABELS["huber_0_15"] == "Huber loss, f_scale 0.15"
@@ -443,6 +442,9 @@ def test_f1_explains_the_window_the_dip_and_the_fit(small_study):
     assert _texts(linear) == ["fitting window (n = 17)", "11 Dec 2024"]
     assert _texts(log) == ["exponential phase:\nsets r"]
     assert _texts(f1_es.axes[0]) == ["ventana de ajuste (n = 17)", "11 dic 2024"]
+    f2_es = _built_figures(small_study)[4].axes[0]
+    rows_es = [t.get_text() for t in f2_es.get_yticklabels()]
+    assert "Sin 11 dic 2024, n = 16" in rows_es
     legend = [t.get_text() for t in f1.legends[0].get_texts()]
     assert legend == [
         "high-quality scene, ≥ 95 % observed",
@@ -501,6 +503,9 @@ def test_f3_puts_k_first_and_names_the_cutoff_and_the_fixed_k(small_study):
     assert _texts(k_ax) == ["95 % cut-off,\nF = 4.83", "866", "889"]
     assert _texts(r_ax) == ["r with K fixed\nat 866–889 ha"]
     assert k_ax.get_ylabel() == "Profile deviance, n·ln(SSR/SSR$_{min}$)"
+    k_es = _built_figures(small_study)[5].axes[0]
+    assert _texts(k_es)[0] == "umbral al 95 %,\nF = 4.83"
+    assert k_es.get_ylabel() == "Devianza del perfil, n·ln(SCR/SCR$_{mín}$)"
     assert [t.get_text() for t in k_ax.get_legend().get_texts()] == [
         "main window (n = 17): K = 766 (650–947)"
     ]

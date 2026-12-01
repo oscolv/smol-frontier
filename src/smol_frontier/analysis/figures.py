@@ -285,17 +285,8 @@ TEXT_EN = {
 # decimal point (es-MX). A figure carries no gloss, so the scene status is
 # said in words ("escena completa") instead of the FULL code.
 _K_FIXED_REASONS_ES = ("máximo del episodio", "temporada posterior")
-ROW_LABELS_ES = {
-    "k_free_log": "K libre, error logarítmico (principal)",
-    "k_free_additive": "K libre, error aditivo",
-    **{
-        name: f"K fija en {k:.2f} ha ({reason})"
-        for (name, k), reason in zip(K_FIXED.items(), _K_FIXED_REASONS_ES, strict=True)
-    },
-    "huber_0_15": f"Pérdida de Huber, f_scale {ROBUST_F_SCALE:g}",
-    "cauchy_0_15": f"Pérdida de Cauchy, f_scale {ROBUST_F_SCALE:g}",
-    _WITHOUT_DIP: f"Sin {DIP_DATE.isoformat()}",
-}
+# One date template for F1's note and F2's dropped-scene row, so they agree.
+DATE_ES = "{day} {month} {year}"
 MONTHS_ES = (
     "ene",
     "feb",
@@ -310,12 +301,26 @@ MONTHS_ES = (
     "nov",
     "dic",
 )
+ROW_LABELS_ES = {
+    "k_free_log": "K libre, error logarítmico (principal)",
+    "k_free_additive": "K libre, error aditivo",
+    **{
+        name: f"K fija en {k:.2f} ha ({reason})"
+        for (name, k), reason in zip(K_FIXED.items(), _K_FIXED_REASONS_ES, strict=True)
+    },
+    "huber_0_15": f"Pérdida de Huber, escala {ROBUST_F_SCALE:g}",
+    "cauchy_0_15": f"Pérdida de Cauchy, escala {ROBUST_F_SCALE:g}",
+    _WITHOUT_DIP: "Sin "
+    + DATE_ES.format(
+        day=DIP_DATE.day, month=MONTHS_ES[DIP_DATE.month - 1], year=DIP_DATE.year
+    ),
+}
 TEXT_ES = {
     "row_labels": ROW_LABELS_ES,
     "approx": " (IC aprox.)",
     "excluded": "excluida (luz dudosa), no ajustada",
     "months": MONTHS_ES,
-    "date": "{day} {month} {year}",
+    "date": DATE_ES,
     "full": "escena de alta calidad, ≥ 95 % observado",
     "main_fit": (
         "K libre: r = {r:.3f} d$^{{-1}}$, K = {k:.0f} ha "
@@ -336,10 +341,10 @@ TEXT_ES = {
     "r_title": "r: IC al {level} {interval} d$^{{\\mathbf{{-1}}}}$",
     "k_legend": "ventana principal (n = {n}): K = {k:.0f} ({interval})",
     "r_legend": "ventana principal: r = {r:.4f} ({interval})",
-    "cutoff": "corte al {level},\nF = {cutoff:.2f}",
+    "cutoff": "umbral al {level},\nF = {cutoff:.2f}",
     "r_fixed": "r con K fija\nen {low:.0f}–{high:.0f} ha",
     "open": "abierto",
-    "deviance_axis": "Devianza del perfil, n·ln(SSR/SSR$_{mín}$)",
+    "deviance_axis": "Devianza del perfil, n·ln(SCR/SCR$_{mín}$)",
 }
 # --- END Spanish (es) figure text ---
 

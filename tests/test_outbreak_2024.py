@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pytest
@@ -18,9 +18,12 @@ import pytest
 from smol_frontier.analysis import outbreak_2024
 from smol_frontier.analysis.logistic import Band, aicc, fit_logistic
 from smol_frontier.analysis.outbreak_2024 import (
+    PLOT_END,
+    WINDOW_START,
     AnalysisRefused,
     growth_curve,
     growth_fit,
+    main_band,
     run_study,
     select_window,
 )
@@ -219,7 +222,7 @@ def test_thin_forward_split_refuses_with_exit_3_but_growth_fit_runs(scenes):
     assert block["n"] == 10
 
 
-def test_non_full_scenes_in_the_margin_are_drawn_not_fitted(scenes):
+def test_scenes_outside_the_window_are_drawn_not_fitted(scenes):
     edited = [dict(s) for s in scenes]
     edited.append(
         {
@@ -230,11 +233,30 @@ def test_non_full_scenes_in_the_margin_are_drawn_not_fitted(scenes):
         }
     )
     edited.append({**edited[0], "date": "2024-07-24", "hyacinth_corrected_ha": 30.0})
+    # Outside the plotting range: neither fitted nor drawn.
+    edited.append({**edited[0], "date": "2024-06-24", "hyacinth_corrected_ha": 40.0})
+    edited.append({**edited[0], "date": "2025-03-16", "hyacinth_corrected_ha": 488.17})
     window = select_window(edited)
     assert date(2025, 1, 20) in [e[0] for e in window.excluded]
     assert date(2024, 7, 24) not in [e[0] for e in window.excluded]
     assert date(2024, 7, 24) not in window.dates
+    assert window.context == ((date(2024, 7, 24), 30.0),)
     assert window.t.size == 17
+    assert select_window(scenes).context == ()
+
+
+def test_plot_band_extends_the_window_band(scenes, study):
+    grid, band = study.band
+    plot_grid, plot = study.plot_band
+    assert WINDOW_START + timedelta(days=int(plot_grid[-1])) == PLOT_END
+    assert np.array_equal(plot_grid[: grid.size], grid)
+    assert np.array_equal(plot.low[: grid.size], band.low)
+    assert np.array_equal(plot.high[: grid.size], band.high)
+    # The same values as a band drawn on the window alone.
+    alone_grid, alone = main_band(study.window, study.main, study.bootstrap_b)
+    assert np.array_equal(alone_grid, grid)
+    assert np.array_equal(alone.low, band.low)
+    assert np.array_equal(alone.high, band.high)
 
 
 def test_growth_curve_matches_the_study(scenes, study):

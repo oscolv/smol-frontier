@@ -32,6 +32,7 @@ from smol_frontier.analysis.figures import (
 from smol_frontier.analysis.logistic import profile_cutoff
 from smol_frontier.analysis.outbreak_2024 import (
     BOOTSTRAP_SEED,
+    PLOT_END,
     growth_fit,
     run_study,
 )
@@ -352,6 +353,10 @@ def test_month_labels_ignore_the_locale():
     x = mdates.date2num(date(2025, 1, 1))
     assert month_formatter("es")(x) == "ene\n2025"
     assert month_formatter("en")(x) == "Jan\n2025"
+    # The year goes under January and under the first tick only.
+    x = mdates.date2num(date(2024, 8, 1))
+    assert month_formatter("en")(x, 0) == "Aug\n2024"
+    assert month_formatter("en")(x, 1) == "Aug"
 
 
 def _built_figures(study) -> list:
@@ -421,8 +426,87 @@ def test_panels_are_labelled(small_study):
             for builder in (figures._f1, figures._f3)
         ]
     for fig in built:
-        per_panel = [[t.get_text() for t in ax.texts] for ax in fig.axes]
-        assert per_panel == [["(a)"], ["(b)"]]
+        titles = [ax.get_title(loc="left") for ax in fig.axes]
+        assert [title[:3] for title in titles] == ["a  ", "b  "]
+        assert all(len(title) > 3 for title in titles)
+
+
+def _texts(ax) -> list[str]:
+    return [t.get_text() for t in ax.texts]
+
+
+def test_f1_explains_the_window_the_dip_and_the_fit(small_study):
+    f1, f1_es = (_built_figures(small_study)[i] for i in (0, 3))
+    linear, log = f1.axes
+    assert linear.get_title(loc="left") == "a  Linear scale"
+    assert log.get_title(loc="left") == "b  Logarithmic scale"
+    assert _texts(linear) == ["fitting window (n = 17)", "11 Dec 2024"]
+    assert _texts(log) == ["exponential phase:\nsets r"]
+    assert _texts(f1_es.axes[0]) == ["ventana de ajuste (n = 17)", "11 dic 2024"]
+    legend = [t.get_text() for t in f1.legends[0].get_texts()]
+    assert legend == [
+        "high-quality scene, ≥ 95 % observed",
+        "excluded (doubtful light), not fitted",
+        "K free: r = 0.044 d$^{-1}$, K = 766 ha (band: 95 % residual bootstrap)",
+        "Sensitivity, K fixed at 866.42 ha (episode maximum): r = 0.040 d$^{-1}$",
+    ]
+
+
+def test_f1_draws_the_scenes_outside_the_window(logistic_scenes):
+    import matplotlib.dates as mdates
+
+    outside = [
+        {**logistic_scenes[0], "date": "2024-07-14", "hyacinth_corrected_ha": 111.88},
+        {**logistic_scenes[0], "date": "2025-02-04", "hyacinth_corrected_ha": 649.92},
+    ]
+    study = run_study([*logistic_scenes, *outside], bootstrap_b=20)
+    assert study.window.t.size == 17
+    linear = _built_figures(study)[0].axes[0]
+    drawn = {
+        mdates.num2date(x).date()
+        for line in linear.lines
+        if line.get_marker() == "o"
+        for x in line.get_xdata(orig=False)
+    }
+    assert {date(2024, 7, 14), date(2025, 2, 4)} <= drawn
+    # The curve and the band run past the window, to the end of the plot.
+    curve = max(linear.lines, key=lambda line: line.get_linewidth())
+    assert mdates.num2date(curve.get_xdata(orig=False)[-1]).date() == PLOT_END
+
+
+def test_f2_clips_the_axis_and_lists_n_and_r(small_study):
+    f2 = _built_figures(small_study)[1]
+    (ax,) = f2.axes
+    high = small_study.models[1].r_ci[1]
+    assert ax.get_xlim()[1] < high
+    rows = [*small_study.models, *small_study.robustness]
+    texts = _texts(ax)
+    assert f"to {high:.3f}" in texts
+    assert [t for t in texts if not t.startswith("to ")] == [
+        f"{row.fit.r:.3f}" for row in rows
+    ]
+    labels = [t.get_text() for t in ax.get_yticklabels()][::-1]
+    assert labels[0] == "K free, log error (main), n = 17"
+    assert labels[-1] == "Without 2024-12-11, n = 16"
+    colours = {t.get_text(): t.get_color() for t in ax.get_yticklabels()}
+    assert colours[labels[0]] == figures.MAIN
+    assert colours[labels[2]] == colours[labels[3]] == figures.K_FIXED_COLOUR
+
+
+def test_f3_puts_k_first_and_names_the_cutoff_and_the_fixed_k(small_study):
+    f3 = _built_figures(small_study)[2]
+    k_ax, r_ax = f3.axes
+    assert k_ax.get_title(loc="left") == "a  K: 95 % CI 650–947 ha"
+    assert r_ax.get_title(loc="left").startswith("b  r: 95 % CI 0.0364–0.0538 d")
+    assert _texts(k_ax) == ["95 % cut-off,\nF = 4.83", "866", "889"]
+    assert _texts(r_ax) == ["r with K fixed\nat 866–889 ha"]
+    assert k_ax.get_ylabel() == "Profile deviance, n·ln(SSR/SSR$_{min}$)"
+    assert [t.get_text() for t in k_ax.get_legend().get_texts()] == [
+        "main window (n = 17): K = 766 (650–947)"
+    ]
+    assert [t.get_text() for t in r_ax.get_legend().get_texts()] == [
+        "main window: r = 0.0441 (0.0364–0.0538)"
+    ]
 
 
 def test_excluded_scenes_are_not_called_lower_bounds():

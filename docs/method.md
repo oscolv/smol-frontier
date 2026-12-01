@@ -473,7 +473,7 @@ are argued in `docs/decisions.md` §21.
 is `hyacinth_corrected_ha` (`COLUMN`), the public one. Only `FULL`
 scenes enter (`display_status`, §11: quality GOOD and `valid_frac` ≥
 0.95); `LOWER_BOUND` and `HIDDEN` scenes undercount the mat under cloud
-and are drawn in F1 as lower bounds, never fitted. The window runs from
+and are drawn in F1, never fitted. The window runs from
 `WINDOW_START = 2024-07-29` to `WINDOW_END = 2025-01-15`, both
 inclusive, with t in days and t = 0 at the start:
 
@@ -610,26 +610,40 @@ each is an EPS (vector, fonts embedded), a 600 dpi RGB TIFF (LZW) and a
 PDF for review, 174 mm wide, in Liberation Sans (vendored in
 `analysis/fonts/`, SIL OFL 1.1, metric-compatible with Arial) at 8–12 pt
 at final size, with lines of at least 0.3 pt, series told apart by line
-style as well as colour, no title or caption inside the figure and
-panel labels (a), (b) on F1 and F3. Every label and value is read from
-the study, in English and in Spanish (`*_es`, the same study and
-numbers; the Spanish text lives in a marked block of `figures.py`,
-`docs/decisions.md` §22). The figures of the reference run are
+style as well as colour, no figure title or caption inside the figure
+and a bold panel title after each letter (a, b) on F1 and F3; rates
+are in d⁻¹. Every label and value is read from the study, in English
+and in Spanish (`*_es`, the same study and numbers; the Spanish text
+lives in a marked block of `figures.py`, `docs/decisions.md` §22). The figures of the reference run are
 committed under `docs/figures/logistic_2024/en/` and `es/` as EPS and
 PDF (the TIFFs are not committed):
 
-- F1, the fit on linear and log axes: FULL scenes filled, non-FULL
-  scenes in the plotted range as open triangles ("excluded (doubtful
-  light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`), the
-  main curve with its bootstrap band, the additive and K-fixed curves
-  thin as sensitivity, the window shaded; the legend states r, K, RMSE
-  and n.
+- F1, the fit on a linear (a) and a logarithmic (b) axis, drawn from
+  `PLOT_START = 2024-06-25` to `PLOT_END = 2025-03-15` so the figure
+  shows what the window leaves out: the window shaded and labelled with
+  its n, `FULL` scenes as filled dots (those outside the shading are
+  drawn, not fitted), non-`FULL` scenes as open triangles ("excluded
+  (doubtful light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`),
+  the main curve and its bootstrap band continued to the end of the
+  plot (the same replicates on more days, no new fit), the K-fixed
+  curve at the episode maximum as sensitivity (the 889.34 ha and
+  additive-error curves lie on top of it and stay in F2 and F3), the
+  2024-12-11 scene (the one a robustness case drops) named, and the
+  exponential phase marked on the log panel. The legend below states r
+  and K of both curves.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
-  every model and robustness case, the main fit highlighted and its
-  interval shaded behind every row.
-- F3, the profiles of r and K on one deviance axis with the cut-off and
-  the interval marked, 866.42 and 889.34 ha marked on the K profile; one
-  legend for both panels.
+  every model and robustness case, each labelled with its n and with
+  its r (3 decimals) in a column at the right; the main fit in bold
+  blue with its interval shaded behind every row, the K-fixed rows in
+  the ochre they have in F1 and F3. The axis reaches one width of the
+  main interval past it on each side; an interval that runs further
+  (K free, additive error) ends in an arrow at the axis edge with its
+  bound written above it.
+- F3, the profiles of K (a) and r (b) on one deviance axis, drawn up to
+  2.5 times the cut-off: each panel's title states its 95 % interval,
+  which is shaded, and its legend the estimate and the interval; the
+  cut-off is labelled with its F value, 866.42 and 889.34 ha are marked
+  on the K profile and the r each gives on the r profile.
 
 **Outputs.** `smolf analysis logistic [--run <id>] [--from <publish>]
 [--out <dir>]` writes `outputs/analysis/logistic_2024/` (or

@@ -285,6 +285,8 @@ TEXT_EN = {
 # decimal point (es-MX). A figure carries no gloss, so the scene status is
 # said in words ("escena completa") instead of the FULL code.
 _K_FIXED_REASONS_ES = ("máximo del episodio", "temporada posterior")
+# One date template for F1's note and F2's dropped-scene row, so they agree.
+DATE_ES = "{day} {month} {year}"
 MONTHS_ES = (
     "ene",
     "feb",
@@ -308,14 +310,17 @@ ROW_LABELS_ES = {
     },
     "huber_0_15": f"Pérdida de Huber, escala {ROBUST_F_SCALE:g}",
     "cauchy_0_15": f"Pérdida de Cauchy, escala {ROBUST_F_SCALE:g}",
-    _WITHOUT_DIP: f"Sin {DIP_DATE.day} {MONTHS_ES[DIP_DATE.month - 1]} {DIP_DATE.year}",
+    _WITHOUT_DIP: "Sin "
+    + DATE_ES.format(
+        day=DIP_DATE.day, month=MONTHS_ES[DIP_DATE.month - 1], year=DIP_DATE.year
+    ),
 }
 TEXT_ES = {
     "row_labels": ROW_LABELS_ES,
     "approx": " (IC aprox.)",
     "excluded": "excluida (luz dudosa), no ajustada",
     "months": MONTHS_ES,
-    "date": "{day} {month} {year}",
+    "date": DATE_ES,
     "full": "escena de alta calidad, ≥ 95 % observado",
     "main_fit": (
         "K libre: r = {r:.3f} d$^{{-1}}$, K = {k:.0f} ha "

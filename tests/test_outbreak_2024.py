@@ -8,15 +8,22 @@ from its ``series.json``. They are the author's data, licensed CC BY 4.0.
 
 from __future__ import annotations
 
+import json
 import math
-from datetime import date
+from datetime import date, timedelta
 
+import numpy as np
 import pytest
 
-from smol_frontier.analysis.logistic import aicc, fit_logistic
+from smol_frontier.analysis import outbreak_2024
+from smol_frontier.analysis.logistic import Band, aicc, fit_logistic
 from smol_frontier.analysis.outbreak_2024 import (
+    PLOT_END,
+    WINDOW_START,
     AnalysisRefused,
+    growth_curve,
     growth_fit,
+    main_band,
     run_study,
     select_window,
 )
@@ -215,7 +222,7 @@ def test_thin_forward_split_refuses_with_exit_3_but_growth_fit_runs(scenes):
     assert block["n"] == 10
 
 
-def test_non_full_scenes_in_the_margin_are_drawn_not_fitted(scenes):
+def test_scenes_outside_the_window_are_drawn_not_fitted(scenes):
     edited = [dict(s) for s in scenes]
     edited.append(
         {
@@ -226,8 +233,118 @@ def test_non_full_scenes_in_the_margin_are_drawn_not_fitted(scenes):
         }
     )
     edited.append({**edited[0], "date": "2024-07-24", "hyacinth_corrected_ha": 30.0})
+    # Outside the plotting range: neither fitted nor drawn.
+    edited.append({**edited[0], "date": "2024-06-24", "hyacinth_corrected_ha": 40.0})
+    edited.append({**edited[0], "date": "2025-03-16", "hyacinth_corrected_ha": 488.17})
     window = select_window(edited)
     assert date(2025, 1, 20) in [e[0] for e in window.excluded]
     assert date(2024, 7, 24) not in [e[0] for e in window.excluded]
     assert date(2024, 7, 24) not in window.dates
+    assert window.context == ((date(2024, 7, 24), 30.0),)
     assert window.t.size == 17
+    assert select_window(scenes).context == ()
+
+
+def test_plot_band_extends_the_window_band(scenes, study):
+    grid, band = study.band
+    plot_grid, plot = study.plot_band
+    assert WINDOW_START + timedelta(days=int(plot_grid[-1])) == PLOT_END
+    assert np.array_equal(plot_grid[: grid.size], grid)
+    assert np.array_equal(plot.low[: grid.size], band.low)
+    assert np.array_equal(plot.high[: grid.size], band.high)
+    # The same values as a band drawn on the window alone.
+    alone_grid, alone = main_band(study.window, study.main, study.bootstrap_b)
+    assert np.array_equal(alone_grid, grid)
+    assert np.array_equal(alone.low, band.low)
+    assert np.array_equal(alone.high, band.high)
+
+
+def test_growth_curve_matches_the_study(scenes, study):
+    # The study fixture draws study.bootstrap_b replicates; the same B and
+    # the committed seed give the same band.
+    block = growth_curve(scenes, bootstrap_b=study.bootstrap_b)
+    grid, band = study.band
+    assert block["a0_ha"] == round(study.main.a0, 2) == pytest.approx(22.51, abs=0.01)
+    assert block["k_ci95"] == {
+        "low": round(study.k_ci[0], 2),
+        "high": round(study.k_ci[1], 2),
+    }
+    assert block["k_ci95"]["low"] == pytest.approx(650.24, abs=0.01)
+    assert block["k_ci95"]["high"] == pytest.approx(946.54, abs=0.01)
+    assert block["band_level"] == 0.95
+    assert block["band_replicates"] == study.bootstrap_b - band.n_failed
+    assert [p["date"] for p in block["points"]] == [
+        d.isoformat() for d in study.window.dates
+    ]
+    assert [p["ha"] for p in block["points"]] == [round(v, 2) for v in study.window.a]
+    assert len(block["points"]) == 17
+    assert len(block["curve"]) == grid.size == 171
+    assert (
+        block["curve"][0]["date"] == "2024-07-29"
+        and block["curve"][-1]["date"] == "2025-01-15"
+    )
+    assert [c["ha"] for c in block["curve"]] == [
+        round(v, 2) for v in study.main.predict(grid)
+    ]
+    assert [c["band_low_ha"] for c in block["curve"]] == [round(v, 2) for v in band.low]
+    assert [c["band_high_ha"] for c in block["curve"]] == [
+        round(v, 2) for v in band.high
+    ]
+    json.dumps(block, allow_nan=False)
+
+
+def test_growth_curve_leaves_out_hidden_scenes(scenes):
+    dates = {p["date"] for p in growth_curve(scenes, bootstrap_b=5)["points"]}
+    assert "2024-08-03" not in dates  # HIDDEN, drawn in the article F1 only
+
+
+def test_growth_curve_is_none_with_growth_fit(scenes):
+    outside = [dict(s, date="2023-" + s["date"][5:]) for s in scenes]
+    assert growth_curve(outside) is None and growth_fit(outside) is None
+
+
+def test_growth_curve_band_is_null_when_every_refit_fails(scenes, monkeypatch):
+    def all_fail(t, a, fit, grid, b, seed):
+        nan = np.full(np.shape(grid), np.nan)
+        return Band(low=nan, high=nan.copy(), n_failed=b)
+
+    monkeypatch.setattr(outbreak_2024, "bootstrap_band", all_fail)
+    block = growth_curve(scenes, bootstrap_b=5)
+    assert block["band_replicates"] == 0
+    assert all(
+        c["band_low_ha"] is None and c["band_high_ha"] is None for c in block["curve"]
+    )
+    assert all(c["ha"] is not None for c in block["curve"])
+    json.dumps(block, allow_nan=False)
+
+
+def test_growth_curve_k_bound_is_null_when_the_profile_does_not_cross(
+    scenes, monkeypatch
+):
+    real = outbreak_2024.profile_interval
+
+    def open_above(t, a, fit, param):
+        low, high = real(t, a, fit, param)
+        return (low, None) if param == "k" else (low, high)
+
+    monkeypatch.setattr(outbreak_2024, "profile_interval", open_above)
+    block = growth_curve(scenes, bootstrap_b=5)
+    assert block["k_ci95"]["high"] is None
+    assert block["k_ci95"]["low"] == pytest.approx(650.24, abs=0.01)
+    assert growth_fit(scenes)["r_ci95"]["high"] is not None
+
+
+def test_growth_blocks_fit_once_and_match_the_builders(logistic_scenes, monkeypatch):
+    from smol_frontier.analysis import outbreak_2024
+
+    calls = []
+    real = outbreak_2024._published_fit
+    monkeypatch.setattr(
+        outbreak_2024,
+        "_published_fit",
+        lambda scenes: calls.append(1) or real(scenes),
+    )
+    fit_block, curve_block = outbreak_2024.growth_blocks(logistic_scenes, bootstrap_b=5)
+    assert len(calls) == 1
+    assert fit_block == outbreak_2024.growth_fit(logistic_scenes)
+    assert curve_block == outbreak_2024.growth_curve(logistic_scenes, bootstrap_b=5)

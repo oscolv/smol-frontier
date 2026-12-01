@@ -10,6 +10,42 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).
+
+### Added
+
+- `series.json` carries `growth_curve` (contract 3.6.0, issue #131): the
+  main fit of `growth_fit` evaluated on every day of its window, its 95 %
+  bootstrap band, the 95 % profile interval of K (`k_ci95`) and the
+  fitted `FULL` scenes, so endho-web draws the linear panel of the
+  growth figure from the publish. It is `null` exactly when `growth_fit`
+  is. A publish takes about 4 s longer. See
+  `docs/contract.md` and `docs/decisions.md` 23.
+
+### Changed
+
+- The study figures of `smolf analysis logistic` follow the artwork rules
+  of *Environmental Monitoring and Assessment*: EPS, 600 dpi RGB TIFF and
+  PDF replace the PNG and PDF, in Liberation Sans (vendored, SIL OFL 1.1)
+  at 8-12 pt, 174 mm wide, with a titled panel letter (a, b) on F1 and
+  F3. The folder now holds 25 files (`SHA256SUMS` covers the other 24). The scenes
+  F1 leaves out are labelled "excluded (doubtful light), not fitted"
+  instead of "lower bound", because they are `HIDDEN`, not `LOWER_BOUND`.
+  The figures now explain what they plot. F1 runs from 2024-06-25 to
+  2025-03-15: the fitting window is shaded and labelled with its n, the
+  scenes outside it are drawn (not fitted), the curve and its band
+  continue to the end of the plot, the 2024-12-11 scene is named and the
+  legend states r and K of the main fit and of the K-fixed sensitivity
+  curve (the only one drawn; the others stay in F2 and F3). F2 labels
+  every row with its n, lists r in a column at the right, colours the
+  K-fixed rows as in F1 and clips its axis around the main interval, the
+  one longer interval ending in an arrow with its bound. F3 shows K
+  first, then r, on one deviance axis up to 2.5 times the cut-off, with
+  the interval in each panel's title, the cut-off labelled with its F
+  value and the K-fixed values marked on both profiles. Rates are
+  written in d⁻¹. No fitted value changes. See `docs/method.md` 12 and
+  `docs/decisions.md` 22.
+
 ### Fixed
 
 - `smolf export series-csv --help` lists `hydro_inputs.zip` and says the

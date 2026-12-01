@@ -12,7 +12,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.polygon import orient
 
 from smol_frontier import __version__, aoi, paths, series
-from smol_frontier.analysis.outbreak_2024 import growth_fit
+from smol_frontier.analysis.outbreak_2024 import growth_blocks
 from smol_frontier.config import settings
 from smol_frontier.hydro import levels
 from smol_frontier.publish.aggregates import (
@@ -63,7 +63,12 @@ from smol_frontier.publish.truecolour import (
 #   2024 outbreak with its 95 % profile interval (issue #121, #123), or null
 #   without that window. Required in the 3.5.0 schema; a 3.4 schema ignores
 #   it.
-SCHEMA_VERSION = "3.5.0"
+#   3.6.0: series.json carries growth_curve, the main fit of growth_fit drawn
+#   day by day with its bootstrap band and the fitted scenes (issue #131),
+#   null exactly when growth_fit is. Top level, not inside growth_fit, which
+#   is closed in the 3.5.0 schema; required in the 3.6.0 schema; a 3.5 schema
+#   ignores it.
+SCHEMA_VERSION = "3.6.0"
 
 # WHY: contract decimals follow series.csv — hectares, percentages and water
 #   levels to 2 decimals, fractions to 4.
@@ -456,6 +461,7 @@ def series_document(
     ``exposed_bed_example``'s maps are filled in by publish_run.
     """
     scenes = _scene_entries(records)
+    fit_block, curve_block = growth_blocks(scenes)
     return {
         "schema_version": SCHEMA_VERSION,
         "smolf_version": __version__,
@@ -465,5 +471,6 @@ def series_document(
         "monthly": monthly_medians(scenes),
         "stage_area_curve": stage_area_curve(committed),
         "exposed_bed_example": _exposed_bed_example(records),
-        "growth_fit": growth_fit(scenes),
+        "growth_fit": fit_block,
+        "growth_curve": curve_block,
     }

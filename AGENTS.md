@@ -44,9 +44,10 @@ The pipeline in order, one line per stage:
   versioned JSON + latest map + its Sentinel-2 true-colour photo and
   reservoir-clipped same-month photos, read from the items' COGs at
   publish time, from one complete run; `series.json` also carries the
-  committed `stage_area_curve` and the 2024-06-09 `exposed_bed_example`
-  with its raw and corrected PNGs; see
-  `docs/contract.md`)
+  committed `stage_area_curve`, the 2024-06-09 `exposed_bed_example`
+  with its raw and corrected PNGs, and the 2024 logistic `growth_fit`
+  with its `growth_curve` (the fitted curve, band, K interval and
+  scenes); see `docs/contract.md`)
 - Download bundle — `publish/export.py` (`smolf export series-csv`;
   `series.csv`, `series_monthly.csv`, `README.txt`, `LEEME.txt`,
   `reservoir_outline.zip` (`publish/outline.py`, the AOI as a shapefile),
@@ -73,9 +74,10 @@ The pipeline in order, one line per stage:
 - Logistic growth study — `analysis/` (`logistic.py` the pure fit,
   profile intervals and diagnostics; `outbreak_2024.py` the 2024 window
   and study, and `growth_fit` for `series.json`; `outputs.py`;
-  `figures.py`, matplotlib from the `figures` extra) (`smolf analysis
+  `figures.py`, matplotlib from the `figures` extra, with the vendored
+  Liberation Sans in `analysis/fonts/`) (`smolf analysis
   logistic`; reads a verified publish and writes `logistic.json`, the
-  CSVs, F1–F3 as PNG and PDF, in English and Spanish (`*_es`),
+  CSVs, F1–F3 as EPS, TIFF and PDF, in English and Spanish (`*_es`),
   `README.txt`, `SHA256SUMS` to
   `outputs/analysis/logistic_2024/`; outside the contract except
   `growth_fit`, see `docs/method.md` §12)

@@ -18,6 +18,7 @@ import numpy as np
 from scipy.stats import shapiro
 
 from smol_frontier.analysis.logistic import (
+    BAND_PERCENTILES,
     K_BOUNDS,
     Band,
     Fit,
@@ -48,11 +49,13 @@ WINDOW_START = date(2024, 7, 29)
 # (see docs/provenance.md).
 WINDOW_END = date(2025, 1, 15)
 
-# Days of plotting range around the window in F1. WHY: shows the shaded
-# window's edges instead of letting them coincide with the axes; non-FULL
-# scenes in this range are drawn (not fitted), FULL ones outside the window
-# are neither fitted nor drawn.
-PLOT_MARGIN_DAYS = 8
+# Range F1 draws, both ends inclusive. WHY: wider than the window on purpose,
+# so the figure shows what the window leaves out and why: the July 2024
+# scenes before the reservoir filled and the late-January 2025 drop with the
+# recovery after it. Scenes in this range outside the window are drawn, never
+# fitted; the curves and the band run from WINDOW_START to PLOT_END.
+PLOT_START = date(2024, 6, 25)
+PLOT_END = date(2025, 3, 15)
 
 # Forward-validation cut, inclusive. WHY: fitting to 2024-11-21 leaves the 8
 # plateau scenes after it to predict, testing whether the rise alone foresees
@@ -141,9 +144,12 @@ class Window:
     t: np.ndarray  # days since WINDOW_START
     a: np.ndarray  # ha, the fitted column
     dates: tuple[date, ...]
-    # Non-FULL scenes in the plotting range (the window +- PLOT_MARGIN_DAYS)
-    # with a value: (date, ha, display_status).
+    # Non-FULL scenes in PLOT_START..PLOT_END with a value:
+    # (date, ha, display_status). Drawn in F1, never fitted.
     excluded: tuple[tuple[date, float, str], ...]
+    # FULL scenes in PLOT_START..PLOT_END outside the window: (date, ha).
+    # Drawn in F1 as context, never fitted.
+    context: tuple[tuple[date, float], ...]
 
 
 @dataclass(frozen=True)
@@ -182,6 +188,9 @@ class Study:
     profiles: dict[str, tuple[np.ndarray, np.ndarray]]
     band: tuple[np.ndarray, Band]
     bootstrap_b: int  # replicates drawn for the band (seed BOOTSTRAP_SEED)
+    # The same replicates as ``band`` on every day from WINDOW_START to
+    # PLOT_END, for F1 only.
+    plot_band: tuple[np.ndarray, Band]
 
 
 def _days(d: date) -> float:
@@ -191,24 +200,28 @@ def _days(d: date) -> float:
 def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
     """FULL scenes of ``column`` in the window, sorted by date.
 
-    Scenes without a value are left out; non-FULL scenes with one, in the
-    window widened by PLOT_MARGIN_DAYS on each side, go in ``excluded``.
+    Scenes without a value are left out. Of the others in
+    PLOT_START..PLOT_END, the non-FULL ones go in ``excluded`` and the FULL
+    ones outside the window in ``context``; neither is fitted.
     Raises ``AnalysisRefused(exit_code=3)`` below MIN_SCENES or when a FULL
     scene's area is not positive.
     """
     fitted: list[tuple[date, float]] = []
     excluded: list[tuple[date, float, str]] = []
-    margin = timedelta(days=PLOT_MARGIN_DAYS)
+    context: list[tuple[date, float]] = []
     for scene in scenes:
         day = date.fromisoformat(scene["date"])
         value = scene.get(column)
         if value is None:
             continue
         if scene["display_status"] != FULL_STATUS:
-            if WINDOW_START - margin <= day <= WINDOW_END + margin:
+            if PLOT_START <= day <= PLOT_END:
                 excluded.append((day, float(value), scene["display_status"]))
             continue
-        if WINDOW_START <= day <= WINDOW_END:
+        if not WINDOW_START <= day <= WINDOW_END:
+            if PLOT_START <= day <= PLOT_END:
+                context.append((day, float(value)))
+        else:
             if float(value) <= 0.0:
                 raise AnalysisRefused(
                     f"{day}: {column} = {value} ha is not positive; "
@@ -224,11 +237,13 @@ def select_window(scenes: list[dict], column: str = COLUMN) -> Window:
         )
     fitted.sort()
     excluded.sort()
+    context.sort()
     return Window(
         t=np.array([_days(d) for d, _ in fitted]),
         a=np.array([v for _, v in fitted]),
         dates=tuple(d for d, _ in fitted),
         excluded=tuple(excluded),
+        context=tuple(context),
     )
 
 
@@ -243,6 +258,21 @@ def _model_row(name: str, fit: Fit, window: Window, t_cut: float) -> ModelRow:
         forward=forward_validation(t, a, fit, t_cut),
         r_ci=profile_interval(t, a, fit, "r"),
     )
+
+
+def main_band(
+    window: Window, main: Fit, bootstrap_b: int = BOOTSTRAP_B, end: date = WINDOW_END
+) -> tuple[np.ndarray, Band]:
+    """The band of the main fit: one value per day from WINDOW_START to ``end``.
+
+    Returns the day grid (days since WINDOW_START, both ends inclusive) and
+    the residual-bootstrap band on it, drawn with BOOTSTRAP_SEED. A later
+    ``end`` evaluates the same replicates on more days: the values on the
+    window's days do not change.
+    """
+    grid = np.arange((end - WINDOW_START).days + 1, dtype=float)
+    band = bootstrap_band(window.t, window.a, main, grid, bootstrap_b, BOOTSTRAP_SEED)
+    return grid, band
 
 
 def _study(scenes: list[dict], bootstrap_b: int) -> Study:
@@ -297,8 +327,12 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
         "r": (r_values, profile_curve(t, a, main, "r", r_values)),
         "k": (k_values, profile_curve(t, a, main, "k", k_values)),
     }
-    grid = np.arange((WINDOW_END - WINDOW_START).days + 1, dtype=float)
-    band = bootstrap_band(t, a, main, grid, bootstrap_b, BOOTSTRAP_SEED)
+    # One bootstrap for both bands: the window's days are the head of the
+    # plotting grid.
+    plot_grid, plot = main_band(window, main, bootstrap_b, end=PLOT_END)
+    days = (WINDOW_END - WINDOW_START).days + 1
+    grid = plot_grid[:days]
+    band = Band(low=plot.low[:days], high=plot.high[:days], n_failed=plot.n_failed)
 
     return Study(
         window=window,
@@ -317,6 +351,7 @@ def _study(scenes: list[dict], bootstrap_b: int) -> Study:
         profiles=profiles,
         band=(grid, band),
         bootstrap_b=bootstrap_b,
+        plot_band=(plot_grid, plot),
     )
 
 
@@ -368,12 +403,14 @@ def fit_summary(
     }
 
 
-def growth_fit(scenes: list[dict]) -> dict | None:
-    """The ``growth_fit`` block of series.json: main fit, r interval, RMSE.
+def _published_fit(
+    scenes: list[dict],
+) -> tuple[Window, Fit, tuple[float | None, float | None]] | None:
+    """Window, main fit and r interval of the published blocks, or ``None``.
 
     ``None`` when the window has fewer than MIN_SCENES, a FULL scene in it
-    has a non-positive area, or the fit fails. Its values equal the matching
-    fields of ``logistic.json`` when the study runs on the same scenes.
+    has a non-positive area, or the fit fails; ``growth_fit`` and
+    ``growth_curve`` share it so they are null together.
     """
     try:
         window = select_window(scenes)
@@ -381,4 +418,86 @@ def growth_fit(scenes: list[dict]) -> dict | None:
         r_ci = profile_interval(window.t, window.a, main, "r")
     except (AnalysisRefused, FitFailed):
         return None
+    return window, main, r_ci
+
+
+def growth_fit(scenes: list[dict]) -> dict | None:
+    """The ``growth_fit`` block of series.json: main fit, r interval, RMSE.
+
+    ``None`` when ``_published_fit`` is. Its values equal the matching
+    fields of ``logistic.json`` when the study runs on the same scenes.
+    """
+    return _fit_block(_published_fit(scenes))
+
+
+def _fit_block(published) -> dict | None:
+    if published is None:
+        return None
+    window, main, r_ci = published
     return fit_summary(window.t.size, main, r_ci, rmse_ha(main, window.t, window.a))
+
+
+def _ha_or_none(value: float) -> float | None:
+    """Hectares rounded; ``None`` for NaN (a band with no successful refit)."""
+    return None if math.isnan(value) else round_or_none(value, HA_DAYS_DECIMALS)
+
+
+def growth_curve(scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B) -> dict | None:
+    """The ``growth_curve`` block of series.json: the main fit drawn day by day.
+
+    The fitted FULL scenes, the fitted curve on every day of the window,
+    its bootstrap band and the profile interval of K, so a consumer draws
+    the fit of F1's linear panel over the window without computing
+    anything; F1's curve and band past ``WINDOW_END`` and its scenes
+    outside the window are not here. ``None`` exactly when
+    ``growth_fit(scenes)`` is.
+    A band day is ``None`` on both sides when every refit failed; a
+    ``k_ci95`` bound is ``None`` when the K profile does not cross the
+    cut-off on that side (as in ``Study.k_ci``).
+    """
+    return _curve_block(_published_fit(scenes), bootstrap_b)
+
+
+def growth_blocks(
+    scenes: list[dict], bootstrap_b: int = BOOTSTRAP_B
+) -> tuple[dict | None, dict | None]:
+    """``(growth_fit(scenes), growth_curve(scenes, bootstrap_b))``, fitting once.
+
+    WHY: publish needs both blocks, and each builder alone fits the window
+    and profiles r.
+    """
+    published = _published_fit(scenes)
+    return _fit_block(published), _curve_block(published, bootstrap_b)
+
+
+def _curve_block(published, bootstrap_b: int) -> dict | None:
+    if published is None:
+        return None
+    window, main, _ = published
+    k_low, k_high = profile_interval(window.t, window.a, main, "k")
+    grid, band = main_band(window, main, bootstrap_b)
+    low, high = BAND_PERCENTILES
+    return {
+        "a0_ha": round_or_none(main.a0, HA_DAYS_DECIMALS),
+        "k_ci95": {
+            "low": round_or_none(k_low, HA_DAYS_DECIMALS),
+            "high": round_or_none(k_high, HA_DAYS_DECIMALS),
+        },
+        "band_level": round((high - low) / 100.0, 4),
+        "band_replicates": int(bootstrap_b - band.n_failed),
+        "points": [
+            {"date": d.isoformat(), "ha": round_or_none(v, HA_DAYS_DECIMALS)}
+            for d, v in zip(window.dates, window.a, strict=True)
+        ],
+        "curve": [
+            {
+                "date": (WINDOW_START + timedelta(days=int(day))).isoformat(),
+                "ha": round_or_none(ha, HA_DAYS_DECIMALS),
+                "band_low_ha": _ha_or_none(lo),
+                "band_high_ha": _ha_or_none(hi),
+            }
+            for day, ha, lo, hi in zip(
+                grid, main.predict(grid), band.low, band.high, strict=True
+            )
+        ],
+    }

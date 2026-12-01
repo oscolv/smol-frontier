@@ -362,10 +362,10 @@ latest scene, `map/<date>_<item_id>.raw.png` and `.png` for the example
 scene (PNG only, on the latest `map.png` grid, re-classified with the
 latest map's checks), and the integrity index `publish.json`. Field by field:
 `docs/contract.md`; schemas: `src/smol_frontier/schemas/`
-(`SCHEMA_VERSION = "3.5.0"`, written exactly; each schema accepts any
+(`SCHEMA_VERSION = "3.6.0"`, written exactly; each schema accepts any
 `3.x.y`, and only a new optional field, a change in how a photo is
 rendered, or a required field older minor schemas ignore (3.3.0, 3.4.0,
-3.5.0) is a minor change — see the
+3.5.0, 3.6.0) is a minor change — see the
 versioning rules in `docs/contract.md`). Scene records are sorted by date,
 then requested item id. Figures are copied from the run rows and rounded
 like `series.csv` (2 decimals; fractions 4); nothing is filtered. Each
@@ -403,7 +403,13 @@ file's sha256. `series.json`'s `growth_fit`
 (`analysis.outbreak_2024.growth_fit()`) is the main fit of §12 computed
 from the same file's `scenes`: r with its profile interval, the doubling
 time, K, the RMSE, n and the window, or `null` when the window holds
-fewer than 8 `FULL` scenes or the fit fails.
+fewer than 8 `FULL` scenes or the fit fails. `growth_curve`
+(`analysis.outbreak_2024.growth_curve()`, contract 3.6.0) is that same
+main fit drawn day by day over its window, with the 95 % residual-
+bootstrap band of F1 (2000 replicates, fixed seed; 2 decimals), the
+95 % profile interval of K and the fitted `FULL` scenes, so the web
+draws the linear panel of F1 from the publish without computing a
+curve; it is `null` exactly when `growth_fit` is.
 
 Runs do not persist class maps, so the latest scene is re-classified from
 the scene cache after its sha256 matches the record's `cache_sha256` (a
@@ -467,7 +473,7 @@ are argued in `docs/decisions.md` §21.
 is `hyacinth_corrected_ha` (`COLUMN`), the public one. Only `FULL`
 scenes enter (`display_status`, §11: quality GOOD and `valid_frac` ≥
 0.95); `LOWER_BOUND` and `HIDDEN` scenes undercount the mat under cloud
-and are drawn in F1 as lower bounds, never fitted. The window runs from
+and are drawn in F1, never fitted. The window runs from
 `WINDOW_START = 2024-07-29` to `WINDOW_END = 2025-01-15`, both
 inclusive, with t in days and t = 0 at the start:
 
@@ -598,22 +604,48 @@ curve tends to, not the highest scene; single scenes scatter about
 for reference only (`docs/contract.md`, `growth_fit`).
 
 **Figures** (`analysis/figures.py`, the `figures` extra: `uv sync
---extra figures`; without matplotlib the command exits 5). Each is a
-300 dpi PNG and a PDF, every label and value read from the study, in
-English and in Spanish (`*_es`, the same study and numbers; the Spanish
-text lives in a marked block of `figures.py`, `docs/decisions.md` §22).
-The figures of the reference run are committed under
-`docs/figures/logistic_2024/en/` and `es/`:
+--extra figures`; without matplotlib the command exits 5). They follow
+the artwork rules of *Environmental Monitoring and Assessment* (EMAS):
+each is an EPS (vector, fonts embedded), a 600 dpi RGB TIFF (LZW) and a
+PDF for review, 174 mm wide, in Liberation Sans (vendored in
+`analysis/fonts/`, SIL OFL 1.1, metric-compatible with Arial) at 8–12 pt
+at final size, with lines of at least 0.3 pt, series told apart by line
+style as well as colour, no figure title or caption inside the figure
+and a bold panel title after each letter (a, b) on F1 and F3; rates
+are in d⁻¹. Every label and value is read from the study, in English
+and in Spanish (`*_es`, the same study and numbers; the Spanish text
+lives in a marked block of `figures.py`, `docs/decisions.md` §22). The figures of the reference run are
+committed under `docs/figures/logistic_2024/en/` and `es/` as EPS and
+PDF (the TIFFs are not committed):
 
-- F1, the fit on linear and log axes: FULL scenes filled, non-FULL
-  scenes in the plotted range as open triangles ("lower bound, not
-  fitted"), the main curve with its bootstrap band, the additive and
-  K-fixed curves thin as sensitivity, the window shaded; the legend
-  states r, K, RMSE and n.
+- F1, the fit on a linear (a) and a logarithmic (b) axis, drawn from
+  `PLOT_START = 2024-06-25` to `PLOT_END = 2025-03-15` so the figure
+  shows what the window leaves out: the window shaded and labelled with
+  its n, `FULL` scenes as filled dots (those outside the shading are
+  drawn, not fitted), non-`FULL` scenes as open triangles ("excluded
+  (doubtful light), not fitted"; they are `HIDDEN`, not `LOWER_BOUND`),
+  the main curve and its bootstrap band continued to the end of the
+  plot (the same replicates on more days, no new fit), the K-fixed
+  curve at the episode maximum as sensitivity (the 889.34 ha and
+  additive-error curves lie on top of it and stay in F2 and F3), the
+  2024-12-11 scene (the one a robustness case drops) named, and the
+  exponential phase marked on the log panel. The legend below states r
+  and K of both curves. The linear axis reaches past every drawn scene,
+  excluded ones included; a scene of 0 ha is drawn on the linear panel
+  only, as the log axis has no place for it.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
-  every model and robustness case, the main fit highlighted.
-- F3, the profiles of r and K with the cut-off and the interval marked,
-  866.42 and 889.34 ha marked on the K profile.
+  every model and robustness case, each labelled with its n and with
+  its r (3 decimals) in a column at the right; the main fit in bold
+  blue with its interval shaded behind every row, the K-fixed rows in
+  the ochre they have in F1 and F3. The axis reaches one width of the
+  main interval past it on each side; an interval that runs further
+  (K free, additive error) ends in an arrow at the axis edge with its
+  bound written above it.
+- F3, the profiles of K (a) and r (b) on one deviance axis, drawn up to
+  2.5 times the cut-off: each panel's title states its 95 % interval,
+  which is shaded, and its legend the estimate and the interval; the
+  cut-off is labelled with its F value, 866.42 and 889.34 ha are marked
+  on the K profile and the r each gives on the r profile.
 
 **Outputs.** `smolf analysis logistic [--run <id>] [--from <publish>]
 [--out <dir>]` writes `outputs/analysis/logistic_2024/` (or
@@ -625,7 +657,8 @@ matplotlib and platform), `models.csv`, `robustness.csv`,
 `profiles.csv` (81 values of each profile; a point whose refit fails is
 an empty cell), `band.csv` (fit and band per day of the window),
 `F1_fit`, `F2_robustness_r`, `F3_profiles` and their Spanish
-`F1_fit_es`, `F2_robustness_r_es`, `F3_profiles_es` (`.png`, `.pdf`),
+`F1_fit_es`, `F2_robustness_r_es`, `F3_profiles_es` (`.eps`, `.tif`,
+`.pdf`: 25 files in the folder, 24 under `SHA256SUMS`),
 `README.txt` and `SHA256SUMS`. Numbers are written with fixed rounding
 and the figures without timestamps, so the same publish on the same
 platform with the locked environment (`uv.lock`) gives byte-identical
@@ -636,12 +669,12 @@ verified like `smolf export series-csv` (exit 2 when it cannot be, when
 (in the window or around the forward cut) or a non-positive area, 4 a
 required fit failed, 5 matplotlib missing; a refusal writes nothing.
 The outputs are research material outside the contract
-(`docs/downloads.md`); only `growth_fit` in `series.json` is contract
-(§11).
+(`docs/downloads.md`); only `growth_fit` and `growth_curve` in
+`series.json` are contract (§11).
 
 Sources: `tests/test_logistic.py` (synthetic recovery, noiseless fit,
 profile crossings and open sides, the Jacobian term),
 `tests/test_outbreak_2024.py` (golden control values),
 `tests/test_analysis_outputs.py` (determinism, figures),
 `tests/test_analysis_cli.py` (exit codes); `tests/test_publish.py`
-(`growth_fit`).
+(`growth_fit`, `growth_curve`).

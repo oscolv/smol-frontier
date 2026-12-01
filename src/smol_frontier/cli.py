@@ -713,7 +713,7 @@ def analysis_logistic(
     of the FULL scenes from 2024-07-29 to 2025-01-15, and writes
     logistic.json (r, K, A0, profile intervals, fit quality, forward check,
     diagnostics), models.csv, robustness.csv, profiles.csv, band.csv
-    (bootstrap band), the figures as PNG and PDF in English and Spanish
+    (bootstrap band), the figures as EPS, TIFF and PDF in English and Spanish
     (*_es), README.txt and SHA256SUMS.
 
     Verifies the publish like `export series-csv`. Exit codes: 0 written;

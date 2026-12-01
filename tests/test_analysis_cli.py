@@ -48,7 +48,7 @@ _FIXTURE_FIELDS = (
 def build_publish(pub: Path, scenes: list[dict], levels: Path) -> Path:
     """A minimal verified publish whose series.json scenes are ``scenes``.
 
-    WHY one builder: the publish schema moves (growth_fit); every
+    WHY one builder: the publish schema moves (growth_fit, growth_curve); every
     test here builds its publish through this function.
     """
     pub.mkdir(parents=True)
@@ -64,6 +64,10 @@ def build_publish(pub: Path, scenes: list[dict], levels: Path) -> Path:
         entry["item_id"] = f"S2A_14QMH_{scene['date'].replace('-', '')}_0_L2A"
         series_doc["scenes"].append(entry)
     series_doc["growth_fit"] = outbreak_2024.growth_fit(series_doc["scenes"])
+    # A small B keeps the builder fast; the study never reads this block.
+    series_doc["growth_curve"] = outbreak_2024.growth_curve(
+        series_doc["scenes"], bootstrap_b=20
+    )
     publish.validate("series", series_doc)
     for name, document in (
         ("series.json", series_doc),

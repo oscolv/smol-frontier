@@ -625,9 +625,11 @@ PDF (the TIFFs are not committed):
   thin as sensitivity, the window shaded; the legend states r, K, RMSE
   and n.
 - F2, robustness of r: a forest plot of r with its 95 % interval for
-  every model and robustness case, the main fit highlighted.
-- F3, the profiles of r and K with the cut-off and the interval marked,
-  866.42 and 889.34 ha marked on the K profile.
+  every model and robustness case, the main fit highlighted and its
+  interval shaded behind every row.
+- F3, the profiles of r and K on one deviance axis with the cut-off and
+  the interval marked, 866.42 and 889.34 ha marked on the K profile; one
+  legend for both panels.
 
 **Outputs.** `smolf analysis logistic [--run <id>] [--from <publish>]
 [--out <dir>]` writes `outputs/analysis/logistic_2024/` (or

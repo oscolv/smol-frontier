@@ -31,7 +31,9 @@ Contract: schema 3.6.0, changed (minor: `series.json` gains `growth_curve`).
   folder now holds 25 files (`SHA256SUMS` covers the other 24). The scenes
   F1 leaves out are labelled "excluded (doubtful light), not fitted"
   instead of "lower bound", because they are `HIDDEN`, not `LOWER_BOUND`.
-  No fitted value changes. See `docs/method.md` 12 and `docs/decisions.md`
+  Layout: F1's log axis has plain-number ticks, F2 shades the main fit's
+  interval behind every row, and F3's panels share the deviance axis and
+  one legend. No fitted value changes. See `docs/method.md` 12 and `docs/decisions.md`
   22.
 
 ## [0.16.0] - 2026-11-30

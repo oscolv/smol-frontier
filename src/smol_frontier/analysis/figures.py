@@ -127,6 +127,14 @@ SENSITIVITY = ("#f47230", "#00a888", "#d28e05")
 SENSITIVITY_STYLES = ("--", ":", "-.")
 WINDOW_SHADE = "#efefef"
 
+# Width in points of the sensitivity curves and of the K-fixed lines. WHY:
+# thinner than the main fit (1.6), which they must not compete with, and thick
+# enough for the dash patterns and the colours to survive print.
+SENSITIVITY_WIDTH = 1.0
+
+# Multiples of each power of ten that get a tick on F1's log axis.
+LOG_TICK_STEPS = (1, 2, 5)
+
 # Label of the scenes drawn but not fitted (issue #123, F1). WHY not "lower
 # bound": the window's non-FULL scenes are HIDDEN (DOUBTFUL light), not
 # LOWER_BOUND (author, 2026-11-30).
@@ -389,6 +397,7 @@ def _dates(days: np.ndarray) -> list:
 
 def _f1(study: Study, lang: str):
     import matplotlib.dates as mdates
+    from matplotlib.ticker import LogLocator, NullLocator, ScalarFormatter
 
     text = TEXT[lang]
     labels = text["row_labels"]
@@ -400,7 +409,7 @@ def _f1(study: Study, lang: str):
     main = study.main
     fit_label = (
         f"{labels[study.models[0].name]}:\n"
-        f"r = {main.r:.4f} {text['per_day']}, K = {main.k:.0f} ha,\n"
+        f"r = {main.r:.4f} {text['per_day']}, K = {main.k:.0f} ha, "
         f"RMSE = {study.rmse:.1f} ha, n = {study.window.t.size}"
     )
     sensitivity = study.models[1:]
@@ -425,7 +434,7 @@ def _f1(study: Study, lang: str):
                 row.fit.predict(grid),
                 color=colour,
                 ls=style,
-                lw=0.8,
+                lw=SENSITIVITY_WIDTH,
                 label=f"{labels[row.name]}, r = {row.fit.r:.4f}",
             )
             curves.append(curve)
@@ -465,6 +474,11 @@ def _f1(study: Study, lang: str):
         ax.xaxis.set_major_formatter(month_formatter(lang))
         ax.set_ylabel(text["area_axis"].format(scale=text[scale]))
     axes[0].set_ylim(bottom=0)
+    # WHY plain numbers at 1-2-5 steps: the fitted areas span under two
+    # decades, where powers of ten leave two labels to read values from.
+    axes[1].yaxis.set_major_locator(LogLocator(subs=LOG_TICK_STEPS))
+    axes[1].yaxis.set_major_formatter(ScalarFormatter())
+    axes[1].yaxis.set_minor_locator(NullLocator())
     _label_panels(axes)
     fig.legend(
         handles,
@@ -502,6 +516,15 @@ def _f2(study: Study, lang: str):
     span = max(bounds + points) - min(bounds + points)
     left = min(bounds + points) - 0.08 * span
     right = max(bounds + points) + 0.08 * span
+    # WHY a band: every row is read against the main fit's interval. Grey,
+    # so the main row stays the only blue mark.
+    main_low, main_high = rows[0][2]
+    ax.axvspan(
+        left if main_low is None else main_low,
+        right if main_high is None else main_high,
+        color=WINDOW_SHADE,
+        lw=0,
+    )
     ax.axvline(study.main.r, color=MAIN, lw=0.6, ls=":")
     for i, (_, r, (low, high), approx) in enumerate(rows):
         y = len(rows) - 1 - i
@@ -527,7 +550,6 @@ def _f2(study: Study, lang: str):
     ax.set_yticks(range(len(rows)))
     labels = ax.set_yticklabels([name for name, _, _, _ in reversed(rows)])
     labels[-1].set_fontweight("bold")
-    labels[-1].set_color(MAIN)
     ax.set_xlabel(text["f2_axis"].format(level=_level_text(PROFILE_LEVEL)))
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
@@ -537,49 +559,73 @@ def _f2(study: Study, lang: str):
 def _f3(study: Study, lang: str):
     text = TEXT[lang]
     fig = _figure(F3_SIZE)
-    axes = fig.subplots(1, 2)
+    # WHY a shared y axis: both panels plot the same deviance against the
+    # same cut-off, so one scale shows which parameter is better determined.
+    axes = fig.subplots(1, 2, sharey=True)
     cutoff = profile_cutoff(study.window.t.size, study.main.n_free)
     panels = (
         ("r", text["r_axis"], study.main.r, study.r_ci, ".4f"),
         ("k", text["k_axis"], study.main.k, study.k_ci, ".0f"),
     )
-    for ax, (key, xlabel, estimate, (low, high), fmt) in zip(axes, panels, strict=True):
+    intervals = []
+    for ax, panel, (key, xlabel, estimate, (low, high), fmt) in zip(
+        axes, PANEL_LABELS, panels, strict=True
+    ):
         values, deviance = study.profiles[key]
-        ax.plot(values, deviance, color=MAIN, lw=1.4, label=text["deviance"])
-        ax.axhline(
+        (curve,) = ax.plot(values, deviance, color=MAIN, lw=1.4, label=text["deviance"])
+        threshold = ax.axhline(
             cutoff,
             color=OBSERVED,
             lw=0.7,
             ls="--",
             label=text["cutoff"].format(cutoff=f"{cutoff:.3f}"),
         )
-        # An open side runs to the end of the profiled range.
-        ax.axvspan(
-            values[0] if low is None else low,
-            values[-1] if high is None else high,
-            color=BAND,
-            lw=0,
-            label=text["interval"].format(
-                level=_level_text(PROFILE_LEVEL),
-                bounds=_interval_text(low, high, fmt, lang),
-            ),
+        # An open side runs to the end of the profiled range. The panel's
+        # letter tells the two intervals apart in the shared legend.
+        interval = text["interval"].format(
+            level=_level_text(PROFILE_LEVEL),
+            bounds=_interval_text(low, high, fmt, lang),
+        )
+        intervals.append(
+            ax.axvspan(
+                values[0] if low is None else low,
+                values[-1] if high is None else high,
+                color=BAND,
+                lw=0,
+                label=f"{panel} {interval}",
+            )
         )
         ax.axvline(estimate, color=MAIN, lw=0.6, ls=":")
         if key == "k":
+            fixed = []
             for (name, k), colour, style in zip(
                 K_FIXED.items(), SENSITIVITY[1:], SENSITIVITY_STYLES[1:], strict=True
             ):
-                ax.axvline(
-                    k, color=colour, lw=0.9, ls=style, label=text["row_labels"][name]
+                fixed.append(
+                    ax.axvline(
+                        k,
+                        color=colour,
+                        lw=SENSITIVITY_WIDTH,
+                        ls=style,
+                        label=text["row_labels"][name],
+                    )
                 )
                 ax.plot(k, np.interp(k, values, deviance), "o", color=colour, ms=3.5)
         ax.set_xlabel(xlabel)
-        ax.set_ylabel(text["deviance_axis"])
         ax.set_ylim(bottom=0)
-        # WHY below the axes: inside, the legend hides the curve's high ends
-        # and sits on the shaded interval, which hides that patch.
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=FONT_SIZE)
+    axes[0].set_ylabel(text["deviance_axis"])
     _label_panels(axes)
+    # WHY one legend below both panels: inside, a legend hides the curve's
+    # high ends and sits on the shaded interval, which hides that patch; one
+    # per panel repeats the curve and the cut-off.
+    handles = [curve, threshold, *intervals, *fixed]
+    fig.legend(
+        handles,
+        [h.get_label() for h in handles],
+        loc="outside lower center",
+        ncols=3,
+        fontsize=FONT_SIZE,
+    )
     return fig
 
 

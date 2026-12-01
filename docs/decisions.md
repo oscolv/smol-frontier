@@ -462,6 +462,12 @@ enforced in this repo. Anything not implemented yet says **planned**.
   "lower bound": they are `HIDDEN`, not `LOWER_BOUND`. If a future
   window holds `LOWER_BOUND` scenes, the label must say which status
   each marker has.
+- **Amended (author's review of the Spanish labels, 2026-11-30):** the
+  dropped scene is written as in F1 («Sin 11 dic 2024»), the robust
+  losses say «escala 0.15» instead of the code name `f_scale`, the
+  deviance axis uses SCR (suma de cuadrados de los residuos) and the
+  cut-off reads «umbral al 95 %». The capitalised «Pérdida de Huber» and
+  the decimal point stay.
 
 ## 23. The web draws F1 from the contract: `growth_curve`, not an image
 

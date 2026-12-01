@@ -222,10 +222,9 @@ def test_every_row_has_a_readable_label(small_study):
     names = [m.name for m in small_study.models]
     names += [r.name for r in small_study.robustness]
     assert set(names) == set(ROW_LABELS) == set(ROW_LABELS_ES)
-    assert ROW_LABELS_ES["without_2024_12_11"] == "Sin 2024-12-11"
-    assert all(
-        "_" not in label.replace("f_scale", "") for label in ROW_LABELS_ES.values()
-    )
+    assert ROW_LABELS_ES["without_2024_12_11"] == "Sin 11 dic 2024"
+    assert ROW_LABELS_ES["huber_0_15"] == "Pérdida de Huber, escala 0.15"
+    assert all("_" not in label for label in ROW_LABELS_ES.values())
     assert ROW_LABELS["k_fixed_866_42"] == "K fixed at 866.42 ha (episode maximum)"
     assert ROW_LABELS["k_fixed_889_34"] == "K fixed at 889.34 ha (later season)"
     assert ROW_LABELS["huber_0_15"] == "Huber loss, f_scale 0.15"

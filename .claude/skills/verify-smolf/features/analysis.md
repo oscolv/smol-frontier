@@ -9,6 +9,7 @@
 - `analysis-run-mismatch` refuses a `--run` that is not the publish's run.
 - `analysis-inside`, `analysis-tamper` and `analysis-old-contract` refuse an `--out` inside the publish dir, a tampered publish, and a 3.5.0 publish without `growth_curve`.
 - `analysis-foreign` refuses an `--out` that holds a file the analysis does not own.
+- `analysis-out-file` refuses an `--out` that is a regular file.
 - `analysis-few` exits 3 when the window has fewer than 8 `FULL` scenes.
 - `analysis-bound` exits 4 when the fit sits on a parameter bound.
 
@@ -30,6 +31,7 @@ Preconditions:
 - **Tampered publish.** Run `$V run "$RUN" analysis-tamper -- analysis logistic --from "$RUN/data/tampered" --out "$RUN/data/a-t"`. `.rc` `2`, the same `does not match its publish.json entry` line as `export-tamper`.
 - **Older contract.** Run `$V run "$RUN" analysis-old-contract -- analysis logistic --from "$RUN/data/old" --out "$RUN/data/a-o"`. `.rc` `2`, `.err` `refused: series.json fails its schema: <root>: 'growth_curve' is a required property` (measured 2026-12-02; the 3.4.0 copy of export.md's note gives the same line with `'growth_fit'`).
 - **Foreign file.** `echo x > $A/notes.txt`, then run `$V run "$RUN" analysis-foreign -- analysis logistic`. `.rc` `2`, `.err` `refused: --out $A holds a file the export does not own: notes.txt`, after the whole study (26 s on 2026-12-02, 23 s on 2026-11-30). Every saved hash still matches. Remove `notes.txt` afterwards.
+- **File as out.** `touch "$RUN/data/afile2"`, then run `$V run "$RUN" analysis-out-file -- analysis logistic --out "$RUN/data/afile2"`. `.rc` `2`, `.err` `refused: --out $RUN/data/afile2 exists and is not a directory`, also after the whole study (26 s on 2026-12-03).
 - **Too few scenes.** Make a consistent copy with every `FULL` scene of the window set to `LOWER_BOUND`, re-hashed into its `publish.json` as in export.md's Older contract: `cp -r "$P" "$RUN/data/few"; jq '(.scenes[]|select(.date>="2024-07-29" and .date<="2025-01-15" and .display_status=="FULL")|.display_status)="LOWER_BOUND"' "$P/series.json" > "$RUN/data/few/series.json"`, then the `H=…; jq --arg h "$H" …` re-hash. Run `$V run "$RUN" analysis-few -- analysis logistic --from "$RUN/data/few" --out "$RUN/data/a-f"`. `.rc` `3`, `.err` `refused: 0 FULL scenes in 2024-07-29..2025-01-15, need at least 8`.
 - **Fit on a bound.** The same copy-and-re-hash into `$RUN/data/bound`, multiplying those scenes' `hyacinth_corrected_ha` by 10 instead (`|= (.*10*100|round/100)`). Run `$V run "$RUN" analysis-bound -- analysis logistic --from "$RUN/data/bound" --out "$RUN/data/a-b"`. `.rc` `4`, `.err` `refused: logistic fit: k = 3000 sits on its bound [50, 3000]`.
 - None of the refusals creates its `--out` (`$RUN/data/a-*`, `$P/a`) or leaves a staging entry.
@@ -37,7 +39,7 @@ Preconditions:
 ## Gotchas
 
 - Exit 5 (`refused: install the figures extra: uv sync --extra figures`) cannot be driven here: matplotlib is in the `figures` extra and in the default `dev` group, so the `uv sync --frozen` of `new --ref` installs it. The test suite covers it. It is checked first, before the publish is read.
-- The order of checks is matplotlib, the publish (hashes, schemas, one run), `--run`, `--out` inside the publish or a broken link, then the study, and only then the foreign-file check, so `analysis-foreign` refuses after the full study.
+- The order of checks is matplotlib, the publish (hashes, schemas, one run), `--run`, `--out` inside the publish or a broken link, then the study, and only then the `--out` directory checks (a regular file, a foreign file), so `analysis-out-file` and `analysis-foreign` refuse after the full study.
 - After upgrading smolf, re-run `smolf publish` first: a 3.5.0 publish (before v0.17.0) has no `growth_curve` and a 3.4.0 one no `growth_fit`, so both are refused (exit 2), like `export`.
 - Exit 3 also covers a non-positive area in the window and too few scenes around the forward cut; read the `refused:` line.
 - The expected values hold only while the window's `FULL` scenes match the run above; check `n` first. The same publish on the same platform with the locked environment gives byte-identical files; on another platform the rounded values should match but the figure bytes and band percentiles may differ (`logistic.json` `environment` records the platform and versions).

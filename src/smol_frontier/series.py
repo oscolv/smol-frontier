@@ -25,7 +25,7 @@ import logging
 import platform
 import subprocess
 import sys
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
@@ -65,6 +65,7 @@ __all__ = [
     "SERIES_CSV_NAME",
     "SERIES_FIELDS",
     "CatalogUnavailable",
+    "DuplicateSceneDate",
     "FingerprintMismatch",
     "SeriesTarget",
     "StaleLevelsError",
@@ -72,6 +73,7 @@ __all__ = [
     "cache_sha256",
     "check_fingerprint",
     "check_levels_cover",
+    "check_one_scene_per_date",
     "config_hash",
     "current_fingerprint",
     "input_hashes",
@@ -81,6 +83,7 @@ __all__ = [
     "new_run_id",
     "process_scene",
     "record_sort_key",
+    "refuse_shared_dates",
     "utc_now",
     "write_series_csv",
 ]
@@ -143,6 +146,13 @@ class CatalogUnavailable(Exception):
 
 class FingerprintMismatch(Exception):
     """Resume refused: the run's code fingerprint differs from the current one."""
+
+
+class DuplicateSceneDate(ValueError):
+    """Two targets, or two ok or skipped records, share a date.
+
+    series build exits 1 (a bug); publish and the exports refuse (exit 2).
+    """
 
 
 # WHY: these input files are refreshed operationally (`smolf levels update`
@@ -325,8 +335,8 @@ def list_extend_targets(
 ) -> list[SeriesTarget]:
     """Earth Search scenes from EXTEND_START up to today on non-reference dates.
 
-    One scene per date (the catalog search already deduplicates to the
-    latest processing per date and tile) with tile cloud cover under
+    One scene per date (the catalog search already deduplicates to one
+    item per date and MGRS tile) with tile cloud cover under
     MAX_CLOUD_COVER_CATALOG. A date the reference holds keeps its reference
     item. Empty when today is before EXTEND_START.
     """
@@ -520,6 +530,34 @@ def load_records(scenes_dir: Path) -> list[dict[str, object]]:
     return records
 
 
+def refuse_shared_dates(scenes: Iterable[tuple[str, str]]) -> None:
+    """Raise DuplicateSceneDate naming the first date held by two scenes."""
+    by_day: dict[str, list[str]] = {}
+    for day, item_id in scenes:
+        by_day.setdefault(day, []).append(item_id)
+    for day, ids in sorted(by_day.items()):
+        if len(ids) > 1:
+            msg = (
+                f"{len(ids)} scenes on {day} ({', '.join(sorted(ids))}); "
+                "a series holds one scene per date"
+            )
+            raise DuplicateSceneDate(msg)
+
+
+def check_one_scene_per_date(records: list[dict[str, object]]) -> None:
+    """Raise DuplicateSceneDate when two ok or skipped records share a date.
+
+    WHY: the series is one scene per date (docs/method.md §1); a second
+    scene double-counts the monthly median and breaks consumers that key by
+    date. Error records never reach the series, so they are not counted.
+    """
+    refuse_shared_dates(
+        (str(record["date"]), str(record["item_id_requested"]))
+        for record in records
+        if record["status"] != "error"
+    )
+
+
 def _cell(column: str, value: object) -> str:
     """Format one CSV cell (None → '', bools → true/false, fixed decimals)."""
     if value is None:
@@ -632,7 +670,9 @@ def build_run(
     StaleLevelsError (fresh build with a target newer than the level record),
     CatalogUnavailable (Earth Search unreachable on extend),
     FileNotFoundError (resume of an unknown run), FileExistsError (fresh
-    build over an existing run id), ValueError (workers < 1).
+    build over an existing run id), ValueError (workers < 1),
+    DuplicateSceneDate (two targets on one date, before anything is
+    written; or two ok or skipped records on one date, before series.csv).
     ``on_start`` is called with "new" or "resume" once the run directory
     exists and every refusal check has passed.
     """
@@ -657,6 +697,11 @@ def build_run(
             SeriesTarget(date.fromisoformat(entry["date"]), entry["item_id"])
             for entry in manifest["requested"]
         ]
+        # WHY before resuming: a run whose targets share a date (one started
+        #   before this check) can never complete, so refuse it up front.
+        refuse_shared_dates(
+            (target.day.isoformat(), target.item_id) for target in targets
+        )
         started_utc = str(manifest["started_utc"])
         have = {path.stem for path in scenes_dir.glob("*.json")}
         if on_start is not None:
@@ -676,6 +721,11 @@ def build_run(
         # WHY before anything is written: a refused build leaves no run dir.
         check_levels_cover(
             targets, last_day_with_level() if levels_end is None else levels_end()
+        )
+        # WHY here too: a record's date is its target's day, so two targets on
+        #   one date would otherwise be refused only after every scene ran.
+        refuse_shared_dates(
+            (target.day.isoformat(), target.item_id) for target in targets
         )
         started_utc = utc_now()
         have = set()
@@ -706,6 +756,8 @@ def build_run(
                     future.cancel()
                 raise
     records = load_records(scenes_dir)
+    # WHY before series.csv: the run stays "running", so publish refuses it.
+    check_one_scene_per_date(records)
     ok_records = [record for record in records if record["status"] == "ok"]
     series_path = run_dir / SERIES_CSV_NAME
     write_series_csv(series_path, ok_records)

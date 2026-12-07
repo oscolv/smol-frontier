@@ -13,10 +13,30 @@ One interface, two catalogs: each search tries Planetary Computer first and
 falls back to Earth Search on timeout or HTTP error, logging which catalog
 served the result. Reference scenes are re-ingested by exact Earth Search
 item id; the series `--extend` mode searches Earth Search from 2026-10-13
-(`EXTEND_START`) for dates the reference lacks (decisions §18). Same-date duplicates keep the highest
-`s2:processing_baseline` per date and tile (`deduplicate()`); every
-reference scene is tile 14QMH, so this is one scene per date with the
-latest processing.
+(`EXTEND_START`) for dates the reference lacks (decisions §18).
+
+Same-date items collapse to one per date and MGRS tile (`deduplicate()`),
+chosen among the items that carry every required band, so a newer product
+missing a band never hides a usable older one. The tile comes from
+`s2:mgrs_tile` (Planetary Computer), else from `mgrs:utm_zone` +
+`mgrs:latitude_band` + `mgrs:grid_square` (Earth Search v1: 14 + Q + MH
+is 14QMH), else from the `T14QMH` token of `s2:product_uri` or the item
+id. An item with no resolvable tile stops the search with an error rather
+than counting as its own tile (`smolf classify` and `smolf fetch` print
+one `error: …` line and exit 1). Within a date and tile the kept item is
+the maximum of, in order: the share of the reservoir polygon inside the
+item footprint (2 decimals), `s2:processing_baseline`, the product
+generation time (the last `YYYYMMDDTHHMMSS` of `s2:product_uri`),
+`s2:sequence`, and the item id, so the pick never depends on the
+catalog's result order. Coverage comes first because Earth Search splits
+one datatake into datastrips with different footprints: on 2026-12-06 it
+lists `S2C_14QMH_20261206_0_L2A` (datastrip sensed from 17:18:10,
+generated 19:51, 53 % of the tile without data) and `…_1_L2A` (from
+17:07:06, generated 20:25, 29 % without data). Both cover the whole
+reservoir and share the baseline, so the later product, `_1`, is kept;
+on a date where a strip boundary crosses the reservoir, the strip covering
+more of it wins. Every reference scene is tile 14QMH, so this is one scene
+per date.
 
 When every catalog fails, `smolf classify` and `smolf fetch` print one
 `error: …` line on stderr and exit 2 (retry later, nothing written), the
@@ -264,7 +284,15 @@ once), `series.csv` (sorted, fixed formatting), and `manifest.json`: code
 fingerprint (git commit, dirty flag, config hash), package and Python
 versions, `uv.lock` hash, input-file hashes, per-scene entries, counts, and
 the `series.csv` sha256 — a series is identified by that hash, not by
-date. `--resume` reuses finished scenes only when the fingerprint matches,
+date. A run holds one scene per date. A fresh build or a resume whose
+targets put two scenes on one date stops with exit 1 before any scene
+runs; two ok or skipped scene records on one date stop the build with
+exit 1 before `series.csv` is written (the error names the date and both
+item ids; the manifest stays `running`, so `publish` never picks the
+run). `publish` refuses such a run with exit 2, and `export series-csv`,
+`export maps`, `export viewer` and `analysis logistic` refuse a
+`series.json` with two entries on one date (a publish written before this
+check). `--resume` reuses finished scenes only when the fingerprint matches,
 else it refuses with exit 1 (not retryable: start a new run).
 
 The config hash is the sha256 of the canonical settings dump (every

@@ -10,6 +10,30 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Two Sentinel-2 items of one date (the two datastrips Earth Search
+  lists for one datatake) no longer enter the series twice.
+  `deduplicate()` keyed Earth Search items by a Planetary Computer-only
+  property and fell back to the item id, so on Earth Search, the catalog
+  `series build --extend` uses, it never collapsed anything. It now reads
+  the MGRS tile on both catalogs, refuses an item without one (`classify`
+  and `fetch` print one `error:` line, exit 1), skips items missing a
+  required band before choosing, and keeps the item whose footprint
+  covers most of the reservoir, then the highest processing baseline, the
+  latest product generation time and `s2:sequence`, whatever the result
+  order (`docs/method.md` §1). The 2026-12-06 pair keeps `S2C_14QMH_20261206_1_L2A`, so the
+  published 2026-12 monthly median, which counted that acquisition twice
+  (799.64 ha over 3 scenes), is recomputed over the 2 dates.
+- `series build` (exit 1: before any scene runs when two targets share
+  a date, on a fresh build or a resume, else before `series.csv`) and
+  `publish` (exit 2) refuse a run with two scenes on one date, naming
+  the date and both item ids; `export series-csv`, `export maps`,
+  `export viewer` and `analysis logistic` (exit 2) refuse a
+  `series.json` written before this check that has two entries on one
+  date. `series.json` states the guarantee: one entry per date
+  (`docs/contract.md`); the schema version is unchanged.
+
 ### Changed
 
 - The Spanish figures of `smolf analysis logistic` follow the author's

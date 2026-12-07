@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from smol_frontier import __version__, aoi, paths
+from smol_frontier import __version__, aoi, paths, series
 from smol_frontier.hydro.levels import LevelRow, LevelsError, parse_levels_bytes
 from smol_frontier.publish.documents import validate
 from smol_frontier.publish.errors import ContractInvalid, PublishRefused
@@ -1010,6 +1010,16 @@ def read_publish(
         documents[name] = _validated(name, document)
         hashes[name] = digest
     _require_same_run(documents["series.json"], index, INDEX_FILE)
+    # WHY: a publish written before publish refused shared dates may hold
+    #   two scenes on one date; every export reading it would repeat them.
+    try:
+        series.refuse_shared_dates(
+            (str(scene["date"]), str(scene["item_id"]))
+            for scene in documents["series.json"]["scenes"]
+        )
+    except series.DuplicateSceneDate as exc:
+        msg = f"{from_dir / 'series.json'} cannot be exported: {exc}"
+        raise PublishRefused(msg) from exc
     return documents["series.json"], documents["latest.json"], hashes["series.json"]
 
 

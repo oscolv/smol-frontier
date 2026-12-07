@@ -9,7 +9,9 @@ import pystac
 import pytest
 import responses
 from requests.exceptions import ConnectTimeout
+from shapely.geometry import box, mapping
 
+from smol_frontier import series
 from smol_frontier.sources import stac as stac_mod
 from smol_frontier.sources.stac import (
     REQUIRED_BANDS,
@@ -304,3 +306,167 @@ def test_live_search_2026_10_12() -> None:
     for scene in scenes:
         assert set(scene.assets) == set(REQUIRED_BANDS)
         assert all(href.startswith("https://") for href in scene.assets.values())
+
+
+# --- deduplication on real catalog shapes -----------------------------------
+
+
+def _es_item_dict(sequence, generated, *, dt, baseline="05.13", day="20261206"):
+    """An Earth Search v1 item as served (properties copied from the live
+    S2C_14QMH_20261206_0_L2A, 2026-12-07): no s2:mgrs_tile, only mgrs:*,
+    and s2:sequence as a string."""
+    item = _item_dict(
+        f"S2C_14QMH_{day}_{sequence}_L2A", _ES_ASSETS, dt=dt, baseline=baseline
+    )
+    props = item["properties"]
+    del props["s2:mgrs_tile"]
+    props.update(
+        {
+            "mgrs:utm_zone": 14,
+            "mgrs:latitude_band": "Q",
+            "mgrs:grid_square": "MH",
+            "grid:code": "MGRS-14QMH",
+            "s2:product_uri": (
+                f"S2C_MSIL2A_{day}T170711_N{baseline.replace('.', '')}_R069"
+                f"_T14QMH_{day}T{generated}.SAFE"
+            ),
+            "s2:sequence": str(sequence),
+            "earthsearch:boa_offset_applied": True,
+        }
+    )
+    return item
+
+
+def _es_pair():
+    """The 2026-12-06 pair: two datastrips of one datatake, same baseline,
+    _1 generated 34 min after _0 (and with the earlier sensing datetime);
+    both cover the whole reservoir."""
+    first = _es_item_dict(0, "195119", dt="2026-12-06T17:18:18.033Z")
+    second = _es_item_dict(1, "202532", dt="2026-12-06T17:18:11.316Z")
+    return first, second
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["0-then-1", "1-then-0"])
+def test_dedup_earth_search_pair_keeps_the_latest_product(
+    reverse: bool,
+) -> None:
+    items = [pystac.Item.from_dict(d) for d in _es_pair()]
+    if reverse:
+        items.reverse()
+    assert [item.id for item in deduplicate(items)] == ["S2C_14QMH_20261206_1_L2A"]
+
+
+def test_dedup_earth_search_keeps_other_tiles_on_the_same_date() -> None:
+    first, _ = _es_pair()
+    other = _es_item_dict(0, "195119", dt="2026-12-06T17:18:20Z")
+    other["id"] = "S2C_14QMG_20261206_0_L2A"
+    other["properties"]["mgrs:grid_square"] = "MG"
+    items = [pystac.Item.from_dict(d) for d in (first, other)]
+    assert sorted(item.id for item in deduplicate(items)) == [
+        "S2C_14QMG_20261206_0_L2A",
+        "S2C_14QMH_20261206_0_L2A",
+    ]
+
+
+def test_dedup_planetary_computer_pair_still_collapses() -> None:
+    def pc(item_id, generated):
+        item = _item_dict(item_id, _PC_ASSETS, tile="14QMH", baseline="05.13")
+        item["properties"]["s2:product_uri"] = (
+            f"S2C_MSIL2A_20261012T170711_N0513_R069_T14QMH_20261012T{generated}.SAFE"
+        )
+        return pystac.Item.from_dict(item)
+
+    early, late = pc("pc-early", "195119"), pc("pc-late", "202532")
+    for items in ([early, late], [late, early]):
+        assert [item.id for item in deduplicate(items)] == ["pc-late"]
+
+
+def test_dedup_higher_baseline_beats_a_later_generation() -> None:
+    old = _es_item_dict(1, "235959", dt="2026-12-06T17:18:11Z", baseline="05.11")
+    new = _es_item_dict(0, "000001", dt="2026-12-06T17:18:18Z", baseline="05.13")
+    items = [pystac.Item.from_dict(d) for d in (old, new)]
+    for order in (items, items[::-1]):
+        assert [item.id for item in deduplicate(order)] == ["S2C_14QMH_20261206_0_L2A"]
+
+
+def test_dedup_generation_time_beats_sequence() -> None:
+    later = _es_item_dict(0, "202532", dt="2026-12-06T17:18:18Z")
+    earlier = _es_item_dict(1, "195119", dt="2026-12-06T17:18:11Z")
+    items = [pystac.Item.from_dict(d) for d in (later, earlier)]
+    for order in (items, items[::-1]):
+        assert [item.id for item in deduplicate(order)] == ["S2C_14QMH_20261206_0_L2A"]
+
+
+def test_dedup_sequence_breaks_a_generation_tie() -> None:
+    a = _es_item_dict(0, "195119", dt="2026-12-06T17:18:18Z")
+    b = _es_item_dict(1, "195119", dt="2026-12-06T17:18:11Z")
+    items = [pystac.Item.from_dict(d) for d in (a, b)]
+    for order in (items, items[::-1]):
+        assert [item.id for item in deduplicate(order)] == ["S2C_14QMH_20261206_1_L2A"]
+
+
+@pytest.mark.parametrize(
+    ("drop", "item_id", "expected"),
+    [
+        ((), "x", "14QMH"),  # mgrs:* parts
+        (("mgrs:utm_zone",), "x", "14QMH"),  # product URI token
+        (("mgrs:utm_zone", "s2:product_uri"), "S2C_14QMG_20261206_0_L2A", "14QMG"),
+    ],
+    ids=["mgrs-parts", "product-uri", "item-id"],
+)
+def test_mgrs_tile_sources(drop: tuple, item_id: str, expected: str) -> None:
+    item = _es_item_dict(0, "195119", dt="2026-12-06T17:18:18Z")
+    item["id"] = item_id
+    for key in drop:
+        del item["properties"][key]
+    assert stac_mod.mgrs_tile(pystac.Item.from_dict(item)) == expected
+
+
+def test_mgrs_tile_from_planetary_computer_property() -> None:
+    item = pystac.Item.from_dict(_item_dict("pc", _PC_ASSETS, tile="14QMH"))
+    assert stac_mod.mgrs_tile(item) == "14QMH"
+
+
+def test_dedup_refuses_an_item_without_a_tile() -> None:
+    item = _es_item_dict(0, "195119", dt="2026-12-06T17:18:18Z")
+    item["id"] = "no-tile-here"
+    for key in ("mgrs:utm_zone", "s2:product_uri"):
+        del item["properties"][key]
+    with pytest.raises(ValueError, match="cannot resolve the MGRS tile"):
+        deduplicate([pystac.Item.from_dict(item)])
+
+
+@responses.activate
+def test_search_dedups_only_items_with_every_band() -> None:
+    first, second = _es_pair()
+    del second["assets"]["scl"]
+    _mock_backend(ES_URL, [first, second])
+    scenes = search_scenes(
+        date(2026, 12, 6),
+        date(2026, 12, 6),
+        100.0,
+        backends=(stac_mod.EARTH_SEARCH,),
+    )
+    assert [scene.id for scene in scenes] == ["S2C_14QMH_20261206_0_L2A"]
+
+
+@responses.activate
+def test_extend_targets_list_one_scene_for_the_shared_date() -> None:
+    _mock_backend(ES_URL, list(_es_pair()))
+    targets = series.list_extend_targets(set(), date(2026, 12, 7))
+    assert targets == [
+        series.SeriesTarget(date(2026, 12, 6), "S2C_14QMH_20261206_1_L2A")
+    ]
+
+
+def test_dedup_reservoir_coverage_beats_a_later_generation() -> None:
+    reservoir = box(0.0, 0.0, 1.0, 1.0)
+    whole = _es_item_dict(0, "195119", dt="2026-12-06T17:18:18Z")
+    half = _es_item_dict(1, "202532", dt="2026-12-06T17:18:11Z")
+    whole["geometry"] = mapping(box(-1.0, -1.0, 2.0, 2.0))
+    half["geometry"] = mapping(box(-1.0, -1.0, 2.0, 0.5))
+    items = [pystac.Item.from_dict(d) for d in (whole, half)]
+    for order in (items, items[::-1]):
+        assert [item.id for item in deduplicate(order, reservoir)] == [
+            "S2C_14QMH_20261206_0_L2A"
+        ]

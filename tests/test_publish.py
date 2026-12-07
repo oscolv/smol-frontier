@@ -48,6 +48,7 @@ from smol_frontier.config import PROJECT_ROOT, settings
 from smol_frontier.hydro import curve, flood_map, levels
 from smol_frontier.hydro.bed import bed_margin, day_mirror
 from smol_frontier.publish import truecolour
+from smol_frontier.publish.documents import exposed_bed_record
 from smol_frontier.sources.stac import SceneMeta
 
 RUN_ID = "20240110T120000"
@@ -578,23 +579,24 @@ def test_publish_latest_default_run_is_newest_complete(
     assert _latest(out)["item_id"] == "B"
 
 
-def test_publish_latest_matches_last_series_scene_on_same_date(
-    series_root: Path, tmp_path: Path
+@pytest.mark.parametrize("second_status", ["ok", "skipped"])
+def test_publish_refuses_two_scenes_on_one_date(
+    series_root: Path, tmp_path: Path, second_status: str
 ) -> None:
-    # Same-date scenes whose requested and used ids sort in opposite orders.
-    first = _record("2024-01-04", "U_B", "ok")
-    first["item_id_requested"] = "R_A"
-    second = _record("2024-01-04", "U_A", "ok")
-    second["item_id_requested"] = "R_B"
-    _write_run(series_root, records=[first, second])
+    _write_run(
+        series_root,
+        records=[
+            _record("2026-12-06", "S2C_14QMH_20261206_0_L2A", "ok"),
+            _record("2026-12-06", "S2C_14QMH_20261206_1_L2A", second_status),
+        ],
+    )
     out = tmp_path / "pub"
-    result = _publish(out)
-    assert result.exit_code == 0, result.output
-    scenes = json.loads((out / "series.json").read_text(encoding="utf-8"))["scenes"]
-    latest = _latest(out)
-    assert latest["item_id"] == scenes[-1]["item_id"] == "U_A"
-    for key in ("date", "item_id", "dense_ha", "level_m", "cover_band"):
-        assert latest[key] == scenes[-1][key]
+    result = _publish(out, "--run", RUN_ID)
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"refused: run {RUN_ID} cannot be published")
+    assert "2 scenes on 2026-12-06" in result.stderr
+    assert "S2C_14QMH_20261206_0_L2A, S2C_14QMH_20261206_1_L2A" in result.stderr
+    assert not out.exists()
 
 
 def test_publish_latest_is_canonical_and_byte_identical(
@@ -2150,21 +2152,24 @@ def test_publish_exposed_bed_example_null_when_correction_not_applied(
     assert len(scene_env.classify_mirrors) == 1
 
 
-def test_publish_exposed_bed_example_first_ok_record_of_the_date(
-    series_root: Path, tmp_path: Path
-) -> None:
+def test_publish_exposed_bed_example_first_ok_record_of_the_date() -> None:
+    # A run publish accepts holds one scene per date, so the record order is
+    # checked on the pure function.
     records = [
         _record("2024-06-09", "S2A_14QMH_20240609_0_L2A", "skipped"),
-        _record("2024-06-09", "S2B_14QMH_20240609_0_L2A", "ok"),
         _record("2024-06-09", "S2C_14QMH_20240609_0_L2A", "ok", bed_applied=False),
+        _record("2024-06-09", "S2B_14QMH_20240609_0_L2A", "ok"),
         _record("2024-07-01", AFTER_EXAMPLE_ITEM, "ok"),
     ]
-    out = _publish_records(series_root, tmp_path, records)
-    block = _series(out)["exposed_bed_example"]
-    assert block["item_id"] == "S2B_14QMH_20240609_0_L2A"
-    assert block["map_raw"]["path"] == (
-        "map/2024-06-09_S2B_14QMH_20240609_0_L2A.raw.png"
+    found = exposed_bed_record(records)
+    assert found is not None
+    assert found["item_id_used"] == "S2B_14QMH_20240609_0_L2A"
+    assert exposed_bed_record(records[1:2]) is None
+    # The first ok record is uncorrected: a later corrected one never stands in.
+    uncorrected = _record(
+        "2024-06-09", "S2A_14QMH_20240609_1_L2A", "ok", bed_applied=False
     )
+    assert exposed_bed_record([uncorrected, records[2]]) is None
 
 
 def test_publish_exposed_bed_example_is_the_latest_scene_written_once(
@@ -2274,7 +2279,6 @@ def test_publish_exposed_bed_example_null_when_first_ok_record_uncorrected(
             expected_bed_ha=None,
             removed_ha=None,
         ),
-        _record("2024-06-09", "S2B_14QMH_20240609_0_L2A", "ok"),
         _record("2024-07-01", AFTER_EXAMPLE_ITEM, "ok"),
     ]
     out = _publish_records(series_root, tmp_path, records)

@@ -432,6 +432,14 @@ def _series_schema_invalid(pub: Path, levels: Path) -> None:
     _rewrite(pub, "series.json", document)
 
 
+def _series_shared_date(pub: Path, levels: Path) -> None:
+    # A publish written before publish refused two scenes on one date.
+    document = _series(pub)
+    twin = dict(document["scenes"][0], item_id="S2A_14QMH_20240101_1_L2A")
+    document["scenes"].insert(1, twin)
+    _rewrite(pub, "series.json", document)
+
+
 def _latest_other_run(pub: Path, levels: Path) -> None:
     _rewrite(pub, "latest.json", _latest_doc(levels, run_id="20230101T000000"))
 
@@ -453,6 +461,7 @@ def _latest_other_series(pub: Path, levels: Path) -> None:
         (_series_missing, "series.json"),
         (_series_not_indexed, "series.json"),
         (_series_schema_invalid, "series.json"),
+        (_series_shared_date, "2 scenes on 2024-01-01"),
         (
             _latest_other_run,
             (
@@ -471,6 +480,7 @@ def _latest_other_series(pub: Path, levels: Path) -> None:
         "series-missing",
         "series-not-indexed",
         "series-schema-invalid",
+        "series-shared-date",
         "latest-other-run",
         "latest-other-series",
     ],

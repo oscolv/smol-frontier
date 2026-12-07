@@ -2479,7 +2479,7 @@ wheels = [
 
 [[package]]
 name = "smol-frontier"
-version = "0.17.0"
+version = "0.17.1"
 source = { editable = "." }
 dependencies = [
     { name = "geopandas" },

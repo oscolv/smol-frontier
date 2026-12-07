@@ -305,7 +305,7 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
-| `scenes` | array of per-scene objects | no | Every `ok` and every POOR (skipped) scene of the run, sorted by date then item id, with the per-scene fields above. Error scenes are excluded (see `run_counts.errors` in `latest.json`). |
+| `scenes` | array of per-scene objects | no | Every `ok` and every POOR (skipped) scene of the run, sorted by date, with the per-scene fields above. One entry per date: no two entries share a `date` (publish refuses a run that would break this). Error scenes are excluded (see `run_counts.errors` in `latest.json`). |
 | `monthly` | array of month objects | no | Median corrected hectares per calendar month, for the series chart (see below). Empty only when `scenes` is. |
 | `monthly[].month` | string `YYYY-MM` | no | Calendar month (UTC dates). |
 | `monthly[].median_ha` | number ≥ 0, ha | when `n_scenes` is 0 | Ordinary median of the month's non-HIDDEN `hyacinth_corrected_ha`. |
@@ -651,6 +651,9 @@ one of a same-month scene. All of them:
 - the run given with `--run` has an unreadable manifest;
 - the run is not complete, or its code fingerprint is dirty;
 - the run has no scene with figures (no `ok` scene);
+- two `ok` or POOR (skipped) scenes of the run share a date (the
+  message names the date and both item ids): `series.json` holds one
+  entry per date;
 - the latest scene's cached file does not hash to the run's record (a
   missing scene is re-ingested by its exact item id, and the hash must
   still match), or the re-ingest fails;
@@ -789,6 +792,12 @@ one of a same-month scene. All of them:
     and the `publish.json` schema are unchanged. After upgrading, re-run
     `smolf publish` before exporting (an older 3.5.0 publish is refused
     for the missing `growth_curve`).
+- A fix that makes smolf honour a rule the contract already relied on,
+  with no field, type, path or rendering change, keeps `schema_version`.
+  smolf `v0.17.1` (`schema_version` stays 3.6.0) is one: Earth Search
+  same-date items were never deduplicated, so a run could hold two scenes
+  on one date. The `scenes` row now states that `series.json` holds one
+  entry per date, and publish refuses a run that would break it.
 - **Breaking (major `schema_version`):** removing or renaming a field,
   changing a type, unit or meaning, adding or removing an enum value
   (enums are closed, so a new value fails an older schema), making a

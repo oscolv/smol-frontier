@@ -24,7 +24,7 @@ from smol_frontier.ingest import (
     ingest_scene,
 )
 from smol_frontier.sources.radiometry import AnomalousProduct, dn_to_reflectance
-from smol_frontier.sources.stac import AllBackendsFailed, SceneMeta
+from smol_frontier.sources.stac import AllBackendsFailed, SceneMeta, UnresolvableTile
 
 SCENE_ANOMALOUS_2026_10_27 = "S2C_MSIL2A_20261027T170411_R069_T14QMH_20261027T213804"
 
@@ -268,6 +268,22 @@ def test_cli_catalog_outage_is_one_error_line(
     assert "all STAC backends failed" in lines[0]
     assert "Traceback" not in result.output
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("command", ["fetch", "classify"])
+def test_cli_unresolvable_tile_is_one_error_line(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    def no_tile(*args, **kwargs):
+        raise UnresolvableTile("cannot resolve the MGRS tile of STAC item x")
+
+    monkeypatch.setattr("smol_frontier.cli.search_scenes", no_tile)
+    result = CliRunner().invoke(app, [command, "2026-10-12"])
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert result.stderr.splitlines() == [
+        "error: cannot resolve the MGRS tile of STAC item x"
+    ]
 
 
 def test_cli_fetch_bad_date() -> None:

@@ -401,6 +401,11 @@ def publish_run(
     _drop_stale_previous(real)
     run_dir = select_run(root, run_id)
     records = series.load_records(run_dir / "scenes")
+    try:
+        series.check_one_scene_per_date(records)
+    except series.DuplicateSceneDate as exc:
+        msg = f"run {run_dir.name} cannot be published: {exc}"
+        raise PublishRefused(msg) from exc
     manifest = _read_manifest(run_dir)
     committed = committed_curve(manifest)
     latest = latest_document(records, manifest, levels_path)

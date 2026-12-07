@@ -59,7 +59,12 @@ from smol_frontier.series import (
     new_run_id,
 )
 from smol_frontier.sources.radiometry import AnomalousProduct
-from smol_frontier.sources.stac import AllBackendsFailed, SceneMeta, search_scenes
+from smol_frontier.sources.stac import (
+    AllBackendsFailed,
+    SceneMeta,
+    UnresolvableTile,
+    search_scenes,
+)
 
 app = typer.Typer(help="smol-frontier CLI.", no_args_is_help=True)
 levels_app = typer.Typer(help="Reservoir water levels from the SIH record.")
@@ -93,12 +98,19 @@ def version() -> None:
 
 
 def _search_day(day: datetime, max_cloud: float) -> list[SceneMeta]:
-    """Search one day; a catalog outage is one error line and exit 2 (retry later)."""
+    """Search one day; a catalog outage is one error line and exit 2 (retry later).
+
+    An item whose MGRS tile cannot be resolved (UnresolvableTile) is one error line
+    and exit 1: a retry would meet the same item.
+    """
     try:
         return search_scenes(day.date(), day.date(), max_cloud)
     except AllBackendsFailed as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from exc
+    except UnresolvableTile as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()

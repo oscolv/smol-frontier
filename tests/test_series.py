@@ -812,3 +812,104 @@ def test_series_fields_put_haze_ha_after_raw_total() -> None:
         fields.index("hyacinth_raw_ha") + 1
     )
     assert series._cell("hyacinth_under_haze_ha", 12.345) == "12.35"
+
+
+def _same_date_fake(target: SeriesTarget) -> dict:
+    """Every target lands on 2024-01-01, as the 2026-12-06 pair did."""
+    record = _fake_record(target)
+    record["date"] = record["row"]["date"] = "2024-01-01"
+    return record
+
+
+def test_build_refuses_two_scenes_on_one_date(tmp_path: Path) -> None:
+    with pytest.raises(series.DuplicateSceneDate) as info:
+        build_run(
+            run_id="run_dup",
+            targets=_targets(2),
+            process_fn=_same_date_fake,
+            output_dir=tmp_path,
+        )
+    message = str(info.value)
+    assert "2 scenes on 2024-01-01" in message
+    assert "S2A_14QMH_20240101_0_L2A" in message
+    assert "S2A_14QMH_20240102_0_L2A" in message
+    run_dir = tmp_path / "run_dup"
+    assert not (run_dir / "series.csv").exists()
+    assert _read_manifest(run_dir)["status"] == "running"
+
+
+def test_build_refuses_two_targets_on_one_date_before_writing(tmp_path: Path) -> None:
+    day = date(2026, 12, 6)
+    targets = [
+        SeriesTarget(day, "S2C_14QMH_20261206_0_L2A"),
+        SeriesTarget(day, "S2C_14QMH_20261206_1_L2A"),
+    ]
+
+    def must_not_run(target: SeriesTarget) -> dict:
+        raise AssertionError(target)
+
+    with pytest.raises(series.DuplicateSceneDate, match="2 scenes on 2026-12-06"):
+        build_run(
+            run_id="run_dup_targets",
+            targets=targets,
+            process_fn=must_not_run,
+            output_dir=tmp_path,
+            levels_end=lambda: day,
+        )
+    assert not (tmp_path / "run_dup_targets").exists()
+
+
+def test_resume_refuses_a_run_whose_targets_share_a_date(tmp_path: Path) -> None:
+    # A run started before the target check, as 20261207T060011.
+    day = date(2026, 12, 6)
+    targets = [
+        SeriesTarget(day, "S2C_14QMH_20261206_0_L2A"),
+        SeriesTarget(day, "S2C_14QMH_20261206_1_L2A"),
+    ]
+    run_dir = tmp_path / "run_dup_resume"
+    (run_dir / "scenes").mkdir(parents=True)
+    series._write_manifest(
+        run_dir / "manifest.json",
+        series._running_manifest(
+            "run_dup_resume",
+            "reference",
+            targets,
+            ["smolf", "series", "build"],
+            "2026-12-07T06:00:11Z",
+            series.current_fingerprint(),
+        ),
+    )
+
+    def must_not_run(target: SeriesTarget) -> dict:
+        raise AssertionError(target)
+
+    with pytest.raises(series.DuplicateSceneDate, match="2 scenes on 2026-12-06"):
+        build_run(
+            run_id="run_dup_resume",
+            resume=True,
+            process_fn=must_not_run,
+            output_dir=tmp_path,
+        )
+    assert list((run_dir / "scenes").iterdir()) == []
+
+
+def test_one_scene_per_date_ignores_error_records() -> None:
+    ok = _fake_record(_targets(1)[0])
+    error = dict(ok, status="error", item_id_requested="other", row=None)
+    series.check_one_scene_per_date([ok, error])
+    skipped = dict(error, status="skipped")
+    with pytest.raises(series.DuplicateSceneDate):
+        series.check_one_scene_per_date([ok, skipped])
+
+
+def test_cli_build_with_two_scenes_on_one_date_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    targets = _targets(2)
+    monkeypatch.setattr(paths, "series_dir", lambda: tmp_path)
+    monkeypatch.setattr(series, "list_reference_targets", lambda: targets)
+    monkeypatch.setattr(series, "last_day_with_level", lambda: targets[-1].day)
+    monkeypatch.setattr(series, "process_scene", _same_date_fake)
+    result = CliRunner().invoke(app, ["series", "build"])
+    assert result.exit_code == 1
+    assert "error: 2 scenes on 2024-01-01" in result.stderr

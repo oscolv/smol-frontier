@@ -7,6 +7,7 @@ degraded — and logs which backend served the result.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -15,8 +16,10 @@ import pystac
 from pystac_client import Client
 from pystac_client.exceptions import APIError
 from requests.exceptions import RequestException
+from shapely.geometry import shape
+from shapely.geometry.base import BaseGeometry
 
-from smol_frontier.aoi import wgs84_bbox
+from smol_frontier.aoi import wgs84_bbox, wgs84_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +30,11 @@ __all__ = [
     "REQUIRED_BANDS",
     "AllBackendsFailed",
     "SceneMeta",
+    "UnresolvableTile",
     "deduplicate",
     "get_scene",
     "item_to_scene",
+    "mgrs_tile",
     "search_scenes",
 ]
 
@@ -78,6 +83,10 @@ class AllBackendsFailed(RuntimeError):
     """Every requested STAC backend failed (timeout or HTTP error)."""
 
 
+class UnresolvableTile(ValueError):
+    """A STAC item names no MGRS tile, so it cannot be deduplicated."""
+
+
 @dataclass(frozen=True)
 class SceneMeta:
     """Lightweight scene metadata with canonical band asset hrefs."""
@@ -106,18 +115,95 @@ def _baseline_key(value: str | None) -> tuple[int, tuple[int, ...]]:
         return (0, ())
 
 
-def deduplicate(items: list[pystac.Item]) -> list[pystac.Item]:
-    """Dedup items of the same date and tile, keeping the highest baseline."""
+# An MGRS tile id ("14QMH") as it appears in product URIs ("_T14QMH_") and
+# Earth Search item ids ("S2C_14QMH_20261206_1_L2A").
+_TILE_TOKEN = re.compile(r"_T?(\d{2}[C-X][A-Z]{2})(?=_)")
+# The product generation time closes the SAFE name:
+# "..._N0513_R069_T14QMH_20261206T202532.SAFE".
+_TIMESTAMP = re.compile(r"\d{8}T\d{6}")
+
+
+def mgrs_tile(item: pystac.Item) -> str:
+    """The item's MGRS tile ("14QMH") on either catalog; UnresolvableTile if none.
+
+    WHY three sources: Planetary Computer carries s2:mgrs_tile, Earth Search
+    v1 carries only the mgrs:* parts, and both name the tile in the product
+    URI. Falling back to the item id instead would make every item its own
+    key and silently turn deduplication off.
+    """
+    props = item.properties
+    if props.get("s2:mgrs_tile"):
+        return str(props["s2:mgrs_tile"])
+    zone, band, square = (
+        props.get(f"mgrs:{name}")
+        for name in ("utm_zone", "latitude_band", "grid_square")
+    )
+    if zone is not None and band and square:
+        try:
+            return f"{int(zone):02d}{band}{square}"
+        except (TypeError, ValueError):
+            pass  # a malformed zone: try the product URI and the item id
+    for text in (str(props.get("s2:product_uri") or ""), item.id):
+        match = _TILE_TOKEN.search(text)
+        if match:
+            return match.group(1)
+    msg = f"cannot resolve the MGRS tile of STAC item {item.id}"
+    raise UnresolvableTile(msg)
+
+
+def _coverage(item: pystac.Item, area: BaseGeometry) -> float:
+    """Share of ``area`` inside the item's footprint, to 2 decimals.
+
+    WHY rounded: catalog footprints are simplified outlines, so two items
+    that both cover the reservoir can differ in the third decimal.
+    """
+    if not item.geometry or area.is_empty:
+        return 0.0
+    covered = shape(item.geometry).intersection(area).area / area.area
+    return round(covered, 2)
+
+
+def _pick_key(item: pystac.Item, area: BaseGeometry) -> tuple[object, ...]:
+    """Total order of same-date, same-tile items; deduplicate keeps the max.
+
+    Share of the reservoir inside the footprint first: Earth Search splits
+    one datatake into datastrips (_0, _1) with different footprints, so the
+    later product can cover less of the reservoir. Then processing baseline,
+    product generation time (the last timestamp of s2:product_uri, present
+    on both catalogs), s2:sequence and the item id, so the pick never
+    depends on the catalog's result order.
+    """
+    props = item.properties
+    stamps = _TIMESTAMP.findall(str(props.get("s2:product_uri") or ""))
+    try:
+        sequence = int(props["s2:sequence"])
+    except (KeyError, TypeError, ValueError):
+        sequence = -1
+    return (
+        _coverage(item, area),
+        _baseline_key(props.get("s2:processing_baseline")),
+        stamps[-1] if stamps else "",
+        sequence,
+        item.id,
+    )
+
+
+def deduplicate(
+    items: list[pystac.Item], area: BaseGeometry | None = None
+) -> list[pystac.Item]:
+    """One item per date and MGRS tile, the max of _pick_key.
+
+    ``area`` (WGS84) defaults to the reservoir polygon from aoi.py. Raises
+    UnresolvableTile for an item whose tile cannot be resolved.
+    """
+    if area is None:
+        area = wgs84_geometry()
     best: dict[tuple[str, str], pystac.Item] = {}
     for item in items:
         day = item.datetime.date().isoformat() if item.datetime else ""
-        tile = str(item.properties.get("s2:mgrs_tile", item.id))
-        key = (day, tile)
+        key = (day, mgrs_tile(item))
         current = best.get(key)
-        baseline = _baseline_key(item.properties.get("s2:processing_baseline"))
-        if current is None or baseline > _baseline_key(
-            current.properties.get("s2:processing_baseline")
-        ):
+        if current is None or _pick_key(item, area) > _pick_key(current, area):
             best[key] = item
     return sorted(
         best.values(),
@@ -181,8 +267,15 @@ def _search_backend(
         datetime=f"{start.isoformat()}T00:00:00Z/{end.isoformat()}T23:59:59Z",
         query={"eo:cloud_cover": {"lt": max_cloud_cover}},
     )
+    # WHY filter first: a newer product missing a band would win the dedup
+    #   and then be dropped, losing the date's usable older product.
+    usable = [
+        item
+        for item in search.items()
+        if item_to_scene(item, source=backend) is not None
+    ]
     scenes: list[SceneMeta] = []
-    for item in deduplicate(list(search.items())):
+    for item in deduplicate(usable):
         if config["signed"]:
             item = _sign_item(item)
         scene = item_to_scene(item, source=backend)

@@ -249,6 +249,8 @@ the seven bundle files; anything else is someone else's data.
   entry;
 - `publish.json` or `latest.json` names a different `run_id` or
   `series_sha256` than `series.json`;
+- `series.json` has two entries on one date (a publish written before
+  smolf refused such runs; rebuild the series and publish again);
 - `--out` exists and is not a directory;
 - `--out` is the publish directory or inside it;
 - the committed AOI polygon does not give `latest.json`'s

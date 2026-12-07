@@ -10,6 +10,11 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-07
+
+Contract: schema 3.6.0, unchanged (`series.json` now states one entry
+per date, a guarantee smolf already meant to keep).
+
 ### Fixed
 
 - Two Sentinel-2 items of one date (the two datastrips Earth Search
@@ -22,8 +27,8 @@ rules in `docs/decisions.md`.
   required band before choosing, and keeps the item whose footprint
   covers most of the reservoir, then the highest processing baseline, the
   latest product generation time and `s2:sequence`, whatever the result
-  order (`docs/method.md` §1). The 2026-12-06 pair keeps `S2C_14QMH_20261206_1_L2A`, so the
-  published 2026-12 monthly median, which counted that acquisition twice
+  order (`docs/method.md` §1). The 2026-12-06 pair keeps
+  `S2C_14QMH_20261206_1_L2A`, so the published 2026-12 monthly median, which counted that acquisition twice
   (799.64 ha over 3 scenes), is recomputed over the 2 dates.
 - `series build` (exit 1: before any scene runs when two targets share
   a date, on a fresh build or a resume, else before `series.csv`) and
@@ -346,7 +351,8 @@ Contract: schema 1.0.0, first release.
   gate against the author's reference series (CC BY 4.0).
 - `smolf publish`, the versioned data contract (#11).
 
-[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/oscolv/smol-frontier/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/oscolv/smol-frontier/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/oscolv/smol-frontier/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/oscolv/smol-frontier/compare/v0.14.0...v0.15.0

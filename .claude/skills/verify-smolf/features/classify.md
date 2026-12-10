@@ -9,6 +9,7 @@
 - `classify-no-scene` reports a day with no scene and exits 1.
 - `classify-catalog-down` exits 2 (retry later) when every STAC catalog is unreachable.
 - `classify-stale` exits 2 before any search for a day newer than the local level record.
+- `classify-earth-search` classifies a date with two Earth Search items as one scene (Planetary Computer blocked).
 
 ## How to get to it (user POV)
 
@@ -26,6 +27,7 @@ Preconditions:
 - **Dry season.** Run `$V run "$RUN" classify-dry-season -- classify 2024-06-09`. Planetary Computer serves it (`scene: S2A_MSIL2A_20240609T165901_…`). `.rc` is `0`, with `hyacinth_under_haze_ha: 1.96`, `hyacinth_total_ha: 15.70 (raw 434.21)`, `bed_level_m: 2004.60`, `bed_margin_m: 2005.54`, `bed_expected_ha: 696.80`, `bed_removed_ha: 418.51`, `light: GOOD`, `regime: EXPOSED_BED`.
 - **No scene.** Run `$V run "$RUN" classify-no-scene -- classify 2026-10-13`. `.rc` is `1`, `.err` reads `no scenes found for 2026-10-13` and `.out` is empty. Nothing new appears in `$RUN/data/outputs/`.
 - **Catalogs down.** Run `$V run "$RUN" classify-catalog-down --block-host earth-search.aws.element84.com --block-host planetarycomputer.microsoft.com -- classify 2026-10-12`. `.rc` is `2`, `.out` is empty, and the last `.err` line is `error: all STAC backends failed: planetary-computer, earth-search`, after one `blocked by smolf-verify` warning per backend.
+- **Earth Search, two items on one date.** After `levels update`, run `$V run "$RUN" classify-earth-search --log-level INFO --block-host planetarycomputer.microsoft.com -- classify 2026-12-06`. `.rc` `0`, `.err` has the `blocked by smolf-verify` retries, then `STAC search served by earth-search: 1 scene(s)` (the catalog holds `_0_L2A` and `_1_L2A` for that day). `.out` has `scene: S2C_14QMH_20261206_1_L2A`, `hyacinth_total_ha: 799.64 (raw 799.64)`, `water_ha: 446.77`, `light: GOOD`, `regime: clean`, `bed_removed_ha: 0.00` (measured 2026-12-09 at v0.17.1). Without the block, Planetary Computer serves `S2C_MSIL2A_20261206T170711_…` with the same 799.64 ha (`water_ha: 446.75`). An item whose MGRS tile cannot be resolved exits 1 (`UnresolvableTile`); no real item triggers it.
 - **Stale record.** Run `$V run "$RUN" classify-stale -- classify 2099-01-01`. `.rc` is `2`, `.out` is empty, and `.err` is one line, `error: SIH level record ends <last day>; no level for 2099-01-01. Run `smolf levels update` first; …`. Nothing new appears in `$RUN/data/outputs/`.
 
 ## Gotchas

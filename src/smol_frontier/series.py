@@ -42,7 +42,7 @@ from smol_frontier.gate import (
     load_reference,
     resolve_scene,
 )
-from smol_frontier.hydro.bed import correct_bed, load_day_mirror
+from smol_frontier.hydro.bed import correct_bed, load_day_masks
 from smol_frontier.hydro.curve import DEFAULT_CURVE_CSV_PATH
 from smol_frontier.hydro.flood_map import DEFAULT_FLOOD_PATH
 from smol_frontier.hydro.levels import (
@@ -437,8 +437,10 @@ def process_scene(target: SeriesTarget) -> dict[str, object]:
     used = ing.scene
     note = "; ".join(part for part in (resolve_note, ingest_note) if part)
     try:
-        mirror = load_day_mirror(day, ing.transform, ing.crs, np.shape(ing.inside))
-        result = classify_scene(ing, mirror)
+        mirror, submerged = load_day_masks(
+            day, ing.transform, ing.crs, np.shape(ing.inside)
+        )
+        result = classify_scene(ing, mirror, submerged=submerged)
         quality = assess_quality(result)
     except Exception as exc:  # noqa: BLE001 — failed scene, not a fatal error
         logger.warning("series scene %s failed to classify: %r", target.item_id, exc)

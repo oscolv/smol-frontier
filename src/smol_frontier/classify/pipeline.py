@@ -3,7 +3,8 @@
 Runs the prior pipeline exactly, in order: validity mask → spectral indices →
 Stage 0/0b pre-masks and pre-screen → Stage 1 (water vs. mat) → Stage 2 (dense
 vs. interface) → water rescue → NSD substrate test → haze rescue (a frozen
-second pass over haze-over-vegetation pixels inside the day's water mirror).
+second pass over haze-over-vegetation pixels inside the day's water mirror) →
+submerged dark-soil correction (soil → water at or below the day's level).
 An identity gate compares this pipeline against the reference series, so the
 order and cutoffs are spec-literal. No I/O except the reservoir area from
 aoi.py; callers load the mirror.
@@ -63,13 +64,34 @@ class SceneResult:
     hyacinth_under_haze_ha: float = 0.0
 
 
-def classify(scene: IngestedScene, mirror: np.ndarray | None = None) -> SceneResult:
+def _submerged_dark_soil(
+    classes: np.ndarray, submerged: np.ndarray, b08: np.ndarray, b11: np.ndarray
+) -> np.ndarray:
+    """Limit the final correction to dim soil at or below the measured level."""
+    if submerged.shape != classes.shape:
+        raise ValueError("submerged mask must match the scene grid")
+    return (
+        (classes == settings.CLASS_BARE_SOIL)
+        & np.asarray(submerged, dtype=bool)
+        & (b08 < settings.NIR_WATER_MAX)
+        & (b11 < settings.SOIL_WATER_SWIR_MAX)
+    )
+
+
+def classify(
+    scene: IngestedScene,
+    mirror: np.ndarray | None = None,
+    *,
+    submerged: np.ndarray | None = None,
+) -> SceneResult:
     """Classify one ingested scene; return the map and its summary.
 
     ``mirror`` is the day's water mirror on the scene grid (bool); None (no
     level, flood map or curve, or a grid mismatch) rescues nothing. Haze over
     vegetation inside the mirror gets a frozen second pass: every other pixel
-    and every diagnostic stays as the first pass left it.
+    and every diagnostic stays as the first pass left it. A separate
+    strict level mask enables the final dark-soil correction. Without
+    that mask the original soil classes stand.
     """
     s = settings
     scl = scene.bands["SCL"]
@@ -139,6 +161,10 @@ def classify(scene: IngestedScene, mirror: np.ndarray | None = None) -> SceneRes
                 classes, (s.CLASS_DENSE_HYACINTH, s.CLASS_INTERFACE)
             )
     class_map = classes.astype(np.uint8)
+    # Correct both passes together. Removing Stage 0 anchors earlier would
+    # turn neighbouring substrate vegetation back into floating mat.
+    if submerged is not None:
+        class_map[_submerged_dark_soil(class_map, submerged, b08, b11)] = s.CLASS_WATER
 
     codes = (
         s.CLASS_NODATA,

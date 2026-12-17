@@ -35,7 +35,7 @@ from smol_frontier.gate import (
     write_csv,
     write_markdown,
 )
-from smol_frontier.hydro.bed import correct_bed, load_day_mirror
+from smol_frontier.hydro.bed import correct_bed, load_day_masks
 from smol_frontier.hydro.curve import build_curve
 from smol_frontier.hydro.flood_map import FloodMapError, build_flood_map
 from smol_frontier.hydro.levels import (
@@ -180,8 +180,10 @@ def classify(
     except AnomalousProduct as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1)
-    mirror = load_day_mirror(day.date(), ing.transform, ing.crs, np.shape(ing.inside))
-    result = pipeline.classify(ing, mirror)
+    mirror, submerged = load_day_masks(
+        day.date(), ing.transform, ing.crs, np.shape(ing.inside)
+    )
+    result = pipeline.classify(ing, mirror, submerged=submerged)
     ha = result.ha_per_class
     bed = correct_bed(result.class_map, ing.transform, ing.crs, day.date())
     out_dir = paths.outputs_dir()

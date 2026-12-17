@@ -206,12 +206,13 @@ def build_map(
     # WHY the mirror follows bed_applied: the run loaded a mirror exactly
     #   when the correction applied (same level, flood map, curve and grid
     #   checks), so re-classifying needs the same one to match its hectares.
-    flood = margin = mirror = None
+    flood = margin = mirror = submerged = None
     if row["bed_applied"]:
         flood = _flood_stage_for(manifest, ing, np.shape(ing.inside))
         margin = _run_margin(committed.grid, row)
         mirror = day_mirror(flood, margin)
-    result = classify_scene(ing, mirror)
+        submerged = day_mirror(flood, float(row["level_m"]))
+    result = classify_scene(ing, mirror, submerged=submerged)
     mismatches = [
         f"{field} {round(result.ha_per_class[code], 2)} != run "
         f"{round(float(row[field]), 2)}"

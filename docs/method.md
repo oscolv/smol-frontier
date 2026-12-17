@@ -120,8 +120,8 @@ Sources: `classify/masks.py` constants; `tests/test_masks.py`;
 
 ## 5. Pre-masks, two-stage GMM, rescue, substrate (`classify/gmm.py`)
 
-- Stage 0, soil — only inside the `BORDER_ZONE_M = 150.0` m shore strip, so
-  soil never invades open water: BSI above `SOIL_BSI_MIN = 0.02`, MNDWI
+- Stage 0, provisional soil inside the `BORDER_ZONE_M = 150.0` m shore strip.
+  BSI above `SOIL_BSI_MIN = 0.02`, MNDWI
   below `SOIL_MNDWI_MAX = -0.12`, NDVI below `SOIL_NDVI_MAX = 0.25`, NDRE
   below `SOIL_NDRE_MAX = 0.25`, NSD below `SOIL_NSD_MAX = 0.15`.
 - Stage 0b, water — whole scene, no GMM needed: B08 below
@@ -144,12 +144,12 @@ Sources: `classify/masks.py` constants; `tests/test_masks.py`;
   `NDVI_RESCUE_WATER = 0.30` and B08 above `NIR_RESCUE_WATER = 0.15` are mat
   edge the GMM misplaced — turbid water cannot produce both. This recovers
   12–35 % of hyacinth at high coverage and 0 ha in clean water.
-- Substrate test, last word: hyacinth pixels with NSD below
+- Substrate test before the final water correction: hyacinth pixels with NSD below
   `NSD_SUBSTRATE_SOIL = 0.10` within `NSD_SEDIMENT_DIST_PX = 5` px (~50 m)
   of bare sediment (soil with NDVI below `NDVI_BARE_SEDIMENT = 0.20`) are
   dry-season shoreline vegetation on exposed sediment, not floating
-  hyacinth, and become soil. With no sediment anchor (full reservoir)
-  nothing changes.
+  hyacinth, and become soil. Without a sediment anchor the test
+  changes nothing.
 - Class codes `CLASS_NODATA/WATER/DENSE_HYACINTH/INTERFACE/BARE_SOIL` =
   0/1/2/3/4 (config.py).
 - Haze second pass (`haze_pass()`), after the first-pass map is final:
@@ -170,6 +170,14 @@ Sources: `classify/masks.py` constants; `tests/test_masks.py`;
   dense/interface split of rescued pixels is not interpreted: haze lowers
   NDVI and NDRE. Mirrors the author's `classifier._asignar_neblina`
   (smol PR #45; docs/provenance.md).
+- After both passes, change soil to water where the flood stage is at or
+  below the measured level, B08 < `NIR_WATER_MAX = 0.12` and B11 <
+  `SOIL_WATER_SWIR_MAX = 0.10`. The mask excludes flood nodata and uses
+  no margin. Missing hydrology or a grid mismatch disables this correction.
+  Stage 0 ratios can identify very dark water as soil. Delaying the change
+  preserves the substrate anchors, both GMM fits and the first-pass
+  diagnostics. Regime uses the final soil area. See
+  [the border experiment](../experiments/border_soil.md).
 
 Sources: config.py; `classify/gmm.py` budget constants (seed 42, 50 000
 pixel cap); `tests/test_gmm_stage1.py`; `tests/test_classify_stage2.py`;
@@ -184,14 +192,15 @@ checked by `tests/test_aoi.py` and `tests/test_regression_scenes.py` — and
 is the only percentage with that denominator. A classified GeoTIFF is
 written with the fixed `COLOR_*` palette (config.py).
 
-`classify(scene, mirror=None)` takes the day's water mirror (§8) as a
-boolean mask; it does no file I/O, so callers load it: `smolf classify`,
-the series builder and the gate with `hydro.bed.load_day_mirror()`; the
-publish map rebuilds it with `hydro.bed.day_mirror()` from the run row's
-`level_m` (full-precision margin recomputed from that level, never a fresh
-level lookup), and only when the run applied the correction. `None` or an
-all-false mask turns the haze
-second pass off and the result is identical to the first pass alone.
+`classify(scene, mirror=None, *, submerged=None)` takes the day's water
+mirror (§8) as a boolean mask, and `submerged` as the same mask at the level
+itself, without the margin, for the dark-soil correction. It does no file I/O, so callers
+load both: `smolf classify`, the series builder and the gate with
+`hydro.bed.load_day_masks()`; the publish map rebuilds them with
+`hydro.bed.day_mirror()` from the run row's `level_m` (full-precision
+margin recomputed from that level, never a fresh level lookup), and only
+when the run applied the correction. A `None` or all-false mirror turns the
+haze second pass off and the result is identical to the first pass alone.
 `hyacinth_under_haze_ha` is the rescued area whose final class is dense
 or interface (raw, not bed-corrected); it is included in `ha_per_class`,
 `hyacinth_total_ha` and `pct_reservoir`, and the map carries the rescued
@@ -251,7 +260,7 @@ class map itself is never changed — only the reported figures.
   level, missing files, or a grid mismatch leave the raw figures standing
   with a recorded reason. A day after the record's last level is not a
   missing level: `classify` and `series build` refuse it (exit 2, §9).
-- Day mirror (`day_mirror()`, `load_day_mirror()`): staged pixels (flood
+- Day mirror (`day_mirror()`, `load_day_masks()`): staged pixels (flood
   stage not nodata) whose flood stage is at or below the margin stage —
   the same full-precision `bed_margin()` the correction applies, through
   the same input checks, so the two cannot disagree about where the water

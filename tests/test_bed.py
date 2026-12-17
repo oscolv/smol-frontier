@@ -15,6 +15,7 @@ from smol_frontier.hydro.bed import (
     cushion_ha,
     day_mirror,
     exposed_bed_mask,
+    load_day_masks,
     load_day_mirror,
 )
 from smol_frontier.hydro.curve import StageAreaCurve
@@ -299,6 +300,11 @@ def test_load_day_mirror_returns_expected_mask(
     assert out is not None
     assert out.tolist() == [[True, True, False, False]]
     assert out.tolist() == day_mirror(flood, 2001.342857142857).tolist()
+    mirror, submerged = load_day_masks(
+        date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
+    )
+    assert np.array_equal(mirror, out)
+    assert np.array_equal(submerged, day_mirror(flood, 2000.5))
 
 
 @pytest.mark.parametrize("level", [None, float("nan")])
@@ -306,6 +312,9 @@ def test_load_day_mirror_none_without_level(
     monkeypatch: pytest.MonkeyPatch, level
 ) -> None:
     _patch_mirror_inputs(monkeypatch, level)
+    assert load_day_masks(
+        date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
+    ) == (None, None)
     assert (
         load_day_mirror(
             date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)

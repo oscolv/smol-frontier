@@ -352,7 +352,7 @@ _INSIDE = np.zeros((2, 2), dtype=bool)
 
 @pytest.fixture(autouse=True)
 def _no_day_mirror(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(series, "load_day_mirror", lambda *args: None)
+    monkeypatch.setattr(series, "load_day_masks", lambda *args: (None, None))
 
 
 def _fake_scene(item_id: str) -> SimpleNamespace:
@@ -376,7 +376,9 @@ def test_process_scene_records_fallback_note(
         ),
     )
     monkeypatch.setattr(
-        series, "classify_scene", lambda ing, mirror=None: _scene_result(0.98)
+        series,
+        "classify_scene",
+        lambda ing, mirror=None, *, submerged=None: _scene_result(0.98),
     )
     bed = BedCorrection(
         applied=False,
@@ -416,7 +418,9 @@ def test_process_scene_skips_poor_before_bed(
         ),
     )
     monkeypatch.setattr(
-        series, "classify_scene", lambda ing, mirror=None: _scene_result(0.5)
+        series,
+        "classify_scene",
+        lambda ing, mirror=None, *, submerged=None: _scene_result(0.5),
     )
 
     def _forbidden(*args, **kwargs):
@@ -447,7 +451,9 @@ def test_process_scene_ok_applies_real_quality_and_bed(
         ),
     )
     monkeypatch.setattr(
-        series, "classify_scene", lambda ing, mirror=None: _scene_result(0.98)
+        series,
+        "classify_scene",
+        lambda ing, mirror=None, *, submerged=None: _scene_result(0.98),
     )
     bed = BedCorrection(
         applied=True,
@@ -767,11 +773,12 @@ def test_process_scene_passes_the_day_mirror_and_records_haze_ha(
 
     def fake_mirror(day, transform, crs, shape):
         loads.append((day, transform, crs, shape))
-        return mirror
+        return mirror, ~mirror
 
     seen: list[object] = []
 
-    def fake_classify(ing, m=None):
+    def fake_classify(ing, m=None, *, submerged=None):
+        assert np.array_equal(submerged, ~mirror)
         seen.append(m)
         return replace(_scene_result(0.98), hyacinth_under_haze_ha=12.345)
 
@@ -785,7 +792,7 @@ def test_process_scene_passes_the_day_mirror_and_records_haze_ha(
         series, "resolve_scene", lambda day, item_id: (_fake_scene(item_id), "")
     )
     monkeypatch.setattr(series, "ingest_with_fallback", lambda scene: (ing, ""))
-    monkeypatch.setattr(series, "load_day_mirror", fake_mirror)
+    monkeypatch.setattr(series, "load_day_masks", fake_mirror)
     monkeypatch.setattr(series, "classify_scene", fake_classify)
     bed = BedCorrection(
         applied=False,

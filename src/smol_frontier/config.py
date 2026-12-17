@@ -274,6 +274,12 @@ class Settings:
     SOIL_NDRE_MAX: float = 0.25
     SOIL_NSD_MAX: float = 0.15
 
+    # WHY: low-signal water can pass the soil ratios. Only override mapped
+    #   submerged soil dark in both NIR and SWIR, after substrate anchoring.
+    # HOW: B11 sweep on full vs exposed shores (experiments/border_soil.md).
+    #   0.10 catches the brighter January 2024 water-like mode too.
+    SOIL_WATER_SWIR_MAX: float = 0.10
+
     # WHY: fixed-NIR water rule — pixels this dark in B08 are open water
     #   without needing the GMM. Endho's clear water has B08 ≈ 0.06–0.14
     #   (permanent sediment load), so the cutoff sits at the top of that.

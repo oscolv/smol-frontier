@@ -225,6 +225,27 @@ def test_pipeline_all_water() -> None:
     )
 
 
+def test_pipeline_submerged_dark_soil_becomes_water() -> None:
+    """Near-black water passes the soil ratios; only its submerged half flips."""
+    scene = _water_scene((10, 20))
+    scene.inside[0] = False  # shore: every row below is in the border strip
+    dark = {"B02": 30, "B03": 20, "B04": 40, "B05": 40, "B08": 1, "B8A": 5, "B11": 90}
+    for band, value in dark.items():
+        scene.bands[band][:] = value
+    base = classify(scene)
+    assert (base.class_map[1:] == settings.CLASS_BARE_SOIL).all()
+    submerged = np.zeros(base.class_map.shape, dtype=bool)
+    submerged[:5] = True
+    result = classify(scene, submerged=submerged)
+    assert (result.class_map[0] == settings.CLASS_NODATA).all()
+    assert (result.class_map[1:5] == settings.CLASS_WATER).all()
+    assert (result.class_map[5:] == settings.CLASS_BARE_SOIL).all()
+    assert result.ha_per_class[settings.CLASS_WATER] == pytest.approx(0.8)
+    assert result.ha_per_class[settings.CLASS_BARE_SOIL] == pytest.approx(1.0)
+    with pytest.raises(ValueError, match="scene grid"):
+        classify(scene, submerged=submerged[:5])
+
+
 def _dark_water_scene(shape=(20, 20)) -> IngestedScene:
     """Dark-water scene, offset -0.1: NIR dips slightly below zero (real water)."""
     dn = {

@@ -502,3 +502,40 @@ enforced in this repo. Anything not implemented yet says **planned**.
 - **Where in this repo:** `analysis/outbreak_2024.py` (`growth_curve()`),
   `publish/documents.py`, `schemas/`, `tests/test_publish.py`,
   `docs/contract.md`, `docs/method.md` §12.
+
+## 24. Dark soil below the day's level is water
+
+- **Rule:** after the substrate test and the haze pass, a soil pixel
+  becomes water when its flood stage is at or below the day's SIH level
+  (no margin), B11 is below `SOIL_WATER_SWIR_MAX = 0.10` and B08 is below
+  `NIR_WATER_MAX = 0.12`. No level, flood map or curve, or a grid
+  mismatch: nothing changes.
+- **Why:** the Stage 0 soil rule tests ratios and NSD, never brightness.
+  Over near-black water the ratios divide by almost zero and look like
+  soil: on 2026-12-16 (level 2017.94 m, 0 ha of expected bed) it labelled
+  125.75 ha of open shore water as soil (#141).
+- **Why both conditions:** the flood map does not place the shoreline to
+  the metre, so the level alone would erase bright sediment; brightness
+  alone would erase dark sediment above the level.
+- **Why last and not in Stage 0:** Stage 0 soil anchors the substrate
+  test. Correcting it there returns nearby mat to hyacinth and moves the
+  corrected total by up to 17.44 ha in one scene. Applied last, only soil
+  → water moves, so no published hyacinth figure changes. The cost:
+  vegetated pixels that a false anchor turned into soil stay soil (3.00 ha
+  on 2026-12-16). Whether they are floating mat is not verified.
+- **Regime moves with soil:** over the 472 scenes of the final run 34 leave
+  EXPOSED_BED (27 to TURBIDITY, 7 to clean); against the author's reference
+  that is 33 new regime differences, which the identity gate reports but
+  does not fail on. Most had false soil over a full reservoir, but seven
+  have more than 50 ha of expected bed (2020-09-03, 2020-12-12, 2021-05-21,
+  2021-05-31, 2021-06-20, 2023-01-31, 2025-03-06): their soil was 50–59 ha
+  and falls just under `REGIME_SOIL_MAX_HA = 50`. A regime other than
+  EXPOSED_BED therefore does not prove that no bed is exposed. The quality
+  light, bed correction and hyacinth do not read the regime.
+- **Rejected:** a narrower `BORDER_ZONE_M` (50 m leaves 54.87 ha on
+  2026-12-16 and loses most of the real dry-season soil); dropping only
+  clipped bands (leaves 33.22 ha).
+- **Where in this repo:** `config.py` (`SOIL_WATER_SWIR_MAX`),
+  `classify/pipeline.py` (`classify(..., submerged=)`), `hydro/bed.py`
+  (`load_day_masks()`), `experiments/border_soil.md`,
+  `tests/test_regression_scenes.py`.

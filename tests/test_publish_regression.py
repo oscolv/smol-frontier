@@ -9,9 +9,10 @@ one was generated from the cached copy of the dry-season control scene.
 Since the haze rescue (issue #69) both rows were regenerated with the
 series builder's own `process_scene` on the cached files (identity fields
 and cache hashes kept), so they carry `hyacinth_under_haze_ha` and the
-rescue-on figures. The Earth Search 2024-06-09 record is copied verbatim
+rescue-on figures. The Earth Search 2024-06-09 record is derived
 from the production run 20261119T200232 (smolf 0.8.1); it backs the
-`exposed_bed_example` test (issue #87).
+`exposed_bed_example` test (issue #87). For #141 the water and soil areas
+were recomputed on the three cached inputs. All hyacinth figures stand.
 
 Skips with a clear reason when the scene is not cached (CI) or the local
 cache file is not the one the record was built from (a re-fetch): a cache

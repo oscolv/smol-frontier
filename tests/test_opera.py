@@ -266,8 +266,8 @@ def test_merge_catalog_keeps_rows_and_skips_a_re_keyed_pass():
         "S1A_T078_20170104T004837",
         "S1A_T078_20170116T004835",
     ]
-    assert merged[0] == old[0]
-    assert opera.merge_catalog(merged, later[1:]) == merged
+    assert merged[0].granules == later[0].granules
+    assert opera.merge_catalog(merged, later) == merged
 
 
 def test_catalog_round_trip(tmp_path):
@@ -438,3 +438,21 @@ def test_cli_fetch_interrupt_drops_queued_passes(tmp_path, monkeypatch, s1_cache
     timer.cancel()
     assert result.exit_code != 0
     assert len(calls) < len(passes)
+
+
+def test_merge_catalog_adds_late_bursts_and_keeps_reprocessed_granules():
+    first = opera.group_passes(
+        [_item("165504-IW3", "20170104T004835", produced="20240101T000000")]
+    )
+    later = opera.group_passes(
+        [
+            _item("165504-IW3", "20170104T004835", produced="20250924T224504"),
+            _item("165505-IW3", "20170104T004837"),
+        ]
+    )
+    (merged,) = opera.merge_catalog(first, later)
+    assert merged.item_id == first[0].item_id
+    assert merged.granules == (
+        _ur("165504-IW3", "20170104T004835", "20240101T000000"),
+        _ur("165505-IW3", "20170104T004837"),
+    )

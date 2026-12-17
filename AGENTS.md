@@ -86,7 +86,9 @@ The pipeline in order, one line per stage:
   series, DESC medians and heatmap, a per-date viewer archive for endho's
   digital twin (signed-in only, never the homepage) and `series_s1.csv` in
   the download bundle; never feeds the optical path, `series.json` or
-  `latest.json`; PLANNED (#147, `docs/decisions.md` 25)
+  `latest.json`; catalogue + read + cache built (`sources/opera.py`,
+  `smolf s1 catalog`, `smolf s1 fetch`), the rest PLANNED (#147,
+  `docs/decisions.md` 25)
 - Frontier verification layer + agent — plugs in after the corrected
   figures (change comparison, seasonal baseline, claim levels);
   NOT BUILT YET.

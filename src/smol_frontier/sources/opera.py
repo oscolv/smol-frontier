@@ -22,7 +22,7 @@ import re
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -577,10 +577,18 @@ def write_catalog(passes: Iterable[S1Pass], path: Path) -> Path:
     return path
 
 
+def _burst(ur: str) -> str:
+    match = _GRANULE_UR.match(ur)
+    return match.group(1) if match else ur
+
+
 def merge_catalog(existing: Iterable[S1Pass], found: Iterable[S1Pass]) -> list[S1Pass]:
     """The catalogue plus the found passes it lacks, by acquisition time (pure).
 
-    A catalogued pass keeps its row. A found pass of the same platform and
+    A catalogued pass keeps its item id and its granules, and gains the
+    bursts CMR lists for it that it lacks (published after the first scan),
+    so fetch reads it again; a reprocessed burst keeps its catalogued granule.
+    A found pass of the same platform and
     track within PASS_WINDOW_MIN of a catalogued one is the same pass: when
     CMR publishes an earlier burst after the first scan, the first-burst
     time and so the item id move, and adding it again would cache the pass
@@ -597,6 +605,17 @@ def merge_catalog(existing: Iterable[S1Pass], found: Iterable[S1Pass]) -> list[S
             (q for q in same if abs(q.datetime_utc - p.datetime_utc) <= window), None
         )
         if known is not None:
+            have = {_burst(u) for u in known.granules}
+            new = tuple(u for u in p.granules if _burst(u) not in have)
+            if new:
+                grown = replace(
+                    known, granules=tuple(sorted(known.granules + new, key=_burst))
+                )
+                passes[passes.index(known)] = grown
+                same[same.index(known)] = grown
+                logger.warning(
+                    "%s gains bursts %s", known.item_id, ", ".join(map(_burst, new))
+                )
             if known.item_id != p.item_id:
                 logger.warning(
                     "%s is catalogued as %s (its first burst moved in CMR); kept",

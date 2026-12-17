@@ -10,11 +10,24 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
-- Reclassify dark shoreline soil below or at the measured water level as
-  water after substrate and haze processing (#141). Hyacinth does not
-  change. Water, soil and regime can: 34 of 472 scenes leave EXPOSED_BED,
-  seven of them with more than 50 ha of expected bed. Rebuild affected
-  series before exporting maps.
+## [0.17.2] - 2026-12-17
+
+Contract: schema 3.6.0, unchanged (published maps show less soil and more
+water, and `regime` changes on 34 scenes).
+
+### Fixed
+
+- Dark shore water is no longer labelled bare soil (#141). After the
+  substrate test and the haze pass, soil at or below the day's level with
+  B11 < 0.10 and B08 < 0.12 becomes water. On 2026-12-16 soil falls from
+  125.75 to 3.05 ha. Hyacinth and the quality light do not change on any
+  scene. Water, soil and regime can: 34 of 472 scenes leave EXPOSED_BED,
+  seven of them with more than 50 ha of expected bed. See
+  `docs/decisions.md` 24.
+- After upgrading, run a full `smolf series build --extend` before
+  `publish` and the exports. `publish` refuses a run built before this
+  change when its re-classified scenes differ, and `--resume` refuses to
+  continue one.
 
 ## [0.17.1] - 2026-12-07
 
@@ -357,7 +370,8 @@ Contract: schema 1.0.0, first release.
   gate against the author's reference series (CC BY 4.0).
 - `smolf publish`, the versioned data contract (#11).
 
-[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.17.2...HEAD
+[0.17.2]: https://github.com/oscolv/smol-frontier/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/oscolv/smol-frontier/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/oscolv/smol-frontier/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/oscolv/smol-frontier/compare/v0.15.0...v0.16.0

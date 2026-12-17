@@ -798,6 +798,9 @@ one of a same-month scene. All of them:
   same-date items were never deduplicated, so a run could hold two scenes
   on one date. The `scenes` row now states that `series.json` holds one
   entry per date, and publish refuses a run that would break it.
+  smolf `v0.17.2` (`schema_version` stays 3.6.0) is another: dark shore
+  water was labelled bare soil, so the published map showed it as soil
+  and `regime` read `EXPOSED_BED` on scenes where that soil passed 50 ha.
 - **Breaking (major `schema_version`):** removing or renaming a field,
   changing a type, unit or meaning, adding or removing an enum value
   (enums are closed, so a new value fails an older schema), making a

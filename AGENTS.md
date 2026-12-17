@@ -30,9 +30,9 @@ The pipeline in order, one line per stage:
   (plus `haze_pass`, the frozen second pass over haze-over-vegetation
   pixels)
 - `classify()` — `classify/pipeline.py` (`smolf classify`; loads the day's
-  water mirror, `hydro.bed.load_day_mirror`, and rescues hyacinth under
-  thin haze inside it with the haze second pass; last, dark soil at or
-  below the day's level becomes water; reports
+  water masks, `hydro.bed.load_day_masks`, and rescues hyacinth under
+  thin haze inside the mirror with the haze second pass; last, dark soil at
+  or below the day's level becomes water; reports
   `hyacinth_under_haze_ha`)
 - Quality light + regime — `quality.py`
 - Exposed-bed correction — `hydro/bed.py`, using levels (`hydro/levels.py`,

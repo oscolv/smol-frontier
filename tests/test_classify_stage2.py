@@ -246,6 +246,28 @@ def test_pipeline_submerged_dark_soil_becomes_water() -> None:
         classify(scene, submerged=submerged[:5])
 
 
+def test_pipeline_dark_soil_still_anchors_substrate() -> None:
+    """The soil → water step runs last: hyacinth and n_substrate do not move."""
+    scene = _water_scene((40, 40))
+    scene.inside[0] = False
+    blocks = {
+        (1, 6): {"B02": 30, "B03": 20, "B04": 40, "B05": 40, "B08": 1, "B8A": 5}
+        | {"B11": 90},  # near-black shore water, labelled soil
+        (6, 10): {"B04": 300, "B05": 900, "B08": 3000, "B8A": 3100, "B11": 2500},
+        (10, 25): {"B04": 300, "B05": 900, "B08": 3800, "B8A": 3900, "B11": 1500},
+    }
+    for (top, bottom), dn in blocks.items():
+        for band, value in dn.items():
+            scene.bands[band][top:bottom] = value
+    base = classify(scene)
+    result = classify(scene, submerged=np.ones((40, 40), dtype=bool))
+    assert result.n_substrate == base.n_substrate > 0
+    assert result.hyacinth_total_ha == base.hyacinth_total_ha > 0
+    changed = base.class_map != result.class_map
+    assert changed[1:6].all() and not changed[6:].any()
+    assert (result.class_map[changed] == settings.CLASS_WATER).all()
+
+
 def _dark_water_scene(shape=(20, 20)) -> IngestedScene:
     """Dark-water scene, offset -0.1: NIR dips slightly below zero (real water)."""
     dn = {

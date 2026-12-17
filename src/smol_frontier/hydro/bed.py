@@ -40,7 +40,6 @@ __all__ = [
     "day_mirror",
     "exposed_bed_mask",
     "load_day_masks",
-    "load_day_mirror",
 ]
 
 
@@ -256,26 +255,17 @@ def day_mirror(flood_stage: np.ndarray, stage_m: float) -> np.ndarray:
     return (flood != FLOOD_NODATA) & (flood <= stage_m)
 
 
-def load_day_mirror(
-    day: date,
-    transform: rasterio.Affine,
-    crs: str,
-    shape: tuple[int, int],
-) -> np.ndarray | None:
-    """The day's water mirror on the scene grid, or None when unavailable.
-
-    None when the day has no SIH level (or it is NaN), the flood map or
-    curve is missing, or the grid (shape, transform, crs) differs from the
-    flood map: nothing is then rescued. Uses the full-precision margin, the
-    same one correct_bed() applies. Nothing is ever downloaded here.
-    """
-    return load_day_masks(day, transform, crs, shape)[0]
-
-
 def load_day_masks(
     day: date, transform: rasterio.Affine, crs: str, shape: tuple[int, int]
 ) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Return the margin mirror for haze and the strict level mask for soil."""
+    """The day's margin mirror (haze) and strict level mask (dark soil).
+
+    Both None when the day has no SIH level (or it is NaN), the flood map or
+    curve is missing, or the grid (shape, transform, crs) differs from the
+    flood map: nothing is then rescued or corrected. The mirror uses the
+    full-precision margin, the same one correct_bed() applies. Nothing is
+    ever downloaded here.
+    """
     inputs, _, level = _load_day_inputs(day, transform, crs, shape)
     if inputs is None or level is None or math.isnan(level):
         return None, None

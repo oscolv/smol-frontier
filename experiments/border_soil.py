@@ -146,13 +146,20 @@ def compare():
         rows = [(r["date"], r["item_id_used"], "series") for r in csv.DictReader(file)]
     extra = [
         (
-            d,
-            next(
-                (ROOT / "cache").glob("*MSIL2A_" + d.replace("-", "") + "T*.tif")
-            ).stem,
+            "2026-12-16",
+            "S2C_MSIL2A_20261216T170721_R069_T14QMH_20261216T203757",
             "extra",
-        )
-        for d in ["2026-12-16", "2024-06-09", "2026-10-12"]
+        ),
+        (
+            "2024-06-09",
+            "S2A_MSIL2A_20240609T165901_R069_T14QMH_20240610T011221",
+            "extra",
+        ),
+        (
+            "2026-10-12",
+            "S2B_MSIL2A_20261012T170239_R069_T14QMH_20261012T223155",
+            "extra",
+        ),
     ]
     with ProcessPoolExecutor(3) as pool, (ROOT / "compare.csv").open("w") as file:
         for i, batch in enumerate(pool.map(run, extra + rows)):

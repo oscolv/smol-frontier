@@ -279,7 +279,7 @@ enforced in this repo. Anything not implemented yet says **planned**.
   between GOOD neighbours of 145–243 ha, now 158.18 ha).
 - **Where in this repo:** `config.py` (`CLOUD_NDVI_MAX`),
   `classify/masks.py` (`haze_vegetation()`), `hydro/bed.py`
-  (`day_mirror()`, `load_day_mirror()`), `classify/gmm.py`
+  (`day_mirror()`, `load_day_masks()`), `classify/gmm.py`
   (`haze_pass()`), `classify/pipeline.py` (`classify(..., mirror=)`,
   `hyacinth_under_haze_ha`); `gate.py` (v2026-11-19 by default,
   `--baseline` for v2026-10-22); `tests/test_haze_pass.py`,

@@ -16,7 +16,6 @@ from smol_frontier.hydro.bed import (
     day_mirror,
     exposed_bed_mask,
     load_day_masks,
-    load_day_mirror,
 )
 from smol_frontier.hydro.curve import StageAreaCurve
 from smol_frontier.hydro.flood_map import FLOOD_NODATA
@@ -290,41 +289,31 @@ def _patch_mirror_inputs(monkeypatch: pytest.MonkeyPatch, level) -> np.ndarray:
     return flood
 
 
-def test_load_day_mirror_returns_expected_mask(
+def test_load_day_masks_returns_mirror_and_level_mask(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     flood = _patch_mirror_inputs(monkeypatch, 2000.5)
-    out = load_day_mirror(
-        date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
-    )
-    assert out is not None
-    assert out.tolist() == [[True, True, False, False]]
-    assert out.tolist() == day_mirror(flood, 2001.342857142857).tolist()
     mirror, submerged = load_day_masks(
         date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
     )
-    assert np.array_equal(mirror, out)
+    assert mirror is not None
+    assert mirror.tolist() == [[True, True, False, False]]
+    assert mirror.tolist() == day_mirror(flood, 2001.342857142857).tolist()
     assert np.array_equal(submerged, day_mirror(flood, 2000.5))
 
 
 @pytest.mark.parametrize("level", [None, float("nan")])
-def test_load_day_mirror_none_without_level(
+def test_load_day_masks_none_without_level(
     monkeypatch: pytest.MonkeyPatch, level
 ) -> None:
     _patch_mirror_inputs(monkeypatch, level)
     assert load_day_masks(
         date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
     ) == (None, None)
-    assert (
-        load_day_mirror(
-            date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
-        )
-        is None
-    )
 
 
 @pytest.mark.parametrize("aspect", ["shape", "transform", "crs"])
-def test_load_day_mirror_none_on_grid_mismatch(
+def test_load_day_masks_none_on_grid_mismatch(
     monkeypatch: pytest.MonkeyPatch, aspect: str
 ) -> None:
     _patch_mirror_inputs(monkeypatch, 2000.5)
@@ -335,30 +324,24 @@ def test_load_day_mirror_none_on_grid_mismatch(
         transform = rasterio.Affine.translation(10.0, 0.0)
     if aspect == "crs":
         crs = "EPSG:32613"
-    assert load_day_mirror(date(2020, 1, 1), transform, crs, shape) is None
+    assert load_day_masks(date(2020, 1, 1), transform, crs, shape) == (None, None)
 
 
-def test_load_day_mirror_none_on_missing_file(
+def test_load_day_masks_none_on_missing_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     _patch_mirror_inputs(monkeypatch, 2000.5)
     monkeypatch.setattr(bed_module, "DEFAULT_FLOOD_PATH", tmp_path / "nope.tif")
-    assert (
-        load_day_mirror(
-            date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
-        )
-        is None
-    )
+    assert load_day_masks(
+        date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
+    ) == (None, None)
 
 
-def test_load_day_mirror_none_on_missing_curve(
+def test_load_day_masks_none_on_missing_curve(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     _patch_mirror_inputs(monkeypatch, 2000.5)
     monkeypatch.setattr(bed_module, "DEFAULT_CURVE_CSV_PATH", tmp_path / "nope.csv")
-    assert (
-        load_day_mirror(
-            date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
-        )
-        is None
-    )
+    assert load_day_masks(
+        date(2020, 1, 1), rasterio.Affine.identity(), "EPSG:32614", (1, 4)
+    ) == (None, None)

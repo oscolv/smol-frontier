@@ -324,12 +324,73 @@ def test_cli_catalog_and_fetch(tmp_path, monkeypatch, s1_cache):
     assert "0 new; 1 catalogued" in narrower.output
     monkeypatch.setattr(opera, "search_passes", lambda start, end: passes)
 
-    monkeypatch.setattr(opera, "read_pass", lambda s1_pass, session=None: _bands())
+    monkeypatch.setattr(
+        opera, "read_pass", lambda s1_pass, session=None: _full(s1_pass)
+    )
     fetched = runner.invoke(app, ["s1", "fetch"])
     assert fetched.exit_code == 0, fetched.output
     assert opera.load_pass(passes[0].item_id) is not None
     again = runner.invoke(app, ["s1", "fetch"])
     assert "1 cached, 0 to read" in again.output
+
+
+def _full(s1_pass, value=2.0):
+    vv = np.full(WINDOW_SHAPE, value, "float32")
+    return PassBands(
+        vv30=vv,
+        vh30=vv / 10,
+        granules=s1_pass.granules,
+        produced=tuple("20250924T224504" for _ in s1_pass.granules),
+    )
+
+
+def test_is_cached_needs_every_catalogued_burst(s1_cache):
+    s1_pass = _pass("165504-IW3", "165505-IW3")
+    assert not opera.is_cached(s1_pass)
+    opera.save_pass(s1_pass.item_id, _full(_pass("165504-IW3")))
+    assert not opera.is_cached(s1_pass)
+    opera.save_pass(s1_pass.item_id, _full(s1_pass))
+    assert opera.is_cached(s1_pass)
+    opera.cache_path(s1_pass.item_id).write_bytes(b"not a zip")
+    assert not opera.is_cached(s1_pass)
+    opera.save_pass(s1_pass.item_id, NO_PRODUCT)
+    assert not opera.is_cached(s1_pass)
+    assert opera.is_cached(_pass())
+
+
+def test_cli_fetch_rereads_a_stale_cache_and_reports_a_foreign_one(
+    tmp_path, monkeypatch, s1_cache
+):
+    from typer.testing import CliRunner
+
+    from smol_frontier.cli import app
+
+    monkeypatch.setattr(paths, "s1_dir", lambda: tmp_path / "s1out")
+    stale = _pass("165504-IW3", "165505-IW3")
+    foreign = S1Pass.from_item_id(
+        "S1A_T078_20170116T004835",
+        granules=(_ur("165504-IW3", "20170116T004835"),),
+    )
+    opera.write_catalog([stale, foreign], tmp_path / "s1out" / "catalog.csv")
+    opera.save_pass(stale.item_id, _full(_pass("165504-IW3")))
+    path = opera.cache_path(foreign.item_id)
+    vv = np.ones(WINDOW_SHAPE, dtype="float32")
+    with open(path, "wb") as handle:
+        np.savez_compressed(handle, vv30=vv, vh30=vv, granulos=np.array(["g"]))
+    monkeypatch.setattr(
+        opera, "read_pass", lambda s1_pass, session=None: _full(s1_pass)
+    )
+    result = CliRunner().invoke(app, ["s1", "fetch"])
+    assert result.exit_code == 1
+    assert "0 cached, 2 to read" in result.output
+    assert f"{foreign.item_id} FAILED" in result.output
+    assert opera.load_pass(stale.item_id).granules == stale.granules
+    assert path.exists()
+
+
+def test_cookie_jar_is_owner_only(s1_cache):
+    opera._gdal_env()
+    assert (s1_cache / ".cookies").stat().st_mode & 0o077 == 0
 
 
 def test_s1_is_registered_when_run_as_module():

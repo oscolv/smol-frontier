@@ -807,7 +807,9 @@ def s1_fetch(
 
     Reads outputs/s1/catalog.csv (run 's1 catalog' first) and stores one
     npz per pass under cache/s1/passes/ with its granules; needs NASA
-    Earthdata credentials in ~/.netrc. A pass whose bursts CMR no longer
+    Earthdata credentials in ~/.netrc. A cached pass that lacks a burst the
+    catalogue lists, or whose npz is unreadable, is read again; a foreign
+    npz is reported, not overwritten. A pass whose bursts CMR no longer
     lists in full is not cached and is reported. Exit 1 if any pass failed.
     """
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -819,7 +821,7 @@ def s1_fetch(
         )
         raise typer.Exit(1)
     passes = opera.read_catalog(catalog)
-    todo = [p for p in passes if not opera.cache_path(p.item_id).exists()]
+    todo = [p for p in passes if not opera.is_cached(p)]
     typer.echo(f"fetch: {len(passes) - len(todo)} cached, {len(todo)} to read")
     failed = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:

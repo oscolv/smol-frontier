@@ -53,6 +53,7 @@ __all__ = [
     "content_sha256",
     "ensure_pass",
     "group_passes",
+    "is_cached",
     "load_pass",
     "merge_catalog",
     "missing_bursts",
@@ -337,16 +338,21 @@ def missing_bursts(bands: PassBands, catalogue_granules: Iterable[str]) -> list[
     production date, not the burst.
     """
 
-    def bursts(urs: Iterable[str]) -> set[str]:
-        return {m.group(1) for u in urs if (m := _GRANULE_UR.match(u))}
+    return sorted(_burst_ids(catalogue_granules) - _burst_ids(bands.granules))
 
-    return sorted(bursts(catalogue_granules) - bursts(bands.granules))
+
+def _burst_ids(urs: Iterable[str]) -> set[str]:
+    return {m.group(1) for u in urs if (m := _GRANULE_UR.match(u))}
 
 
 def _gdal_env() -> dict[str, str]:
     """GDAL options to read ASF's COGs with the Earthdata ~/.netrc."""
     cookies = paths.s1_cache_dir() / ".cookies"
     cookies.parent.mkdir(parents=True, exist_ok=True)
+    # WHY: the jar holds the Earthdata session cookies, and curl keeps the
+    #   mode of an existing jar when it rewrites it; owner-only from the start.
+    cookies.touch(mode=0o600, exist_ok=True)
+    cookies.chmod(0o600)
     return {
         "GDAL_HTTP_NETRC": "YES",
         "GDAL_HTTP_COOKIEFILE": str(cookies),
@@ -487,6 +493,30 @@ def load_pass(item_id: str) -> PassBands | None:
         f"{path} holds arrays {sorted(arrays)}, not an S1 pass of this cache; "
         "move it aside (it is not deleted)"
     )
+
+
+def is_cached(s1_pass: S1Pass) -> bool:
+    """True when the cache holds the pass with every burst the catalogue lists.
+
+    Reads only the npz's granule list. An absent, unreadable or foreign npz,
+    or one that lacks a catalogued burst, is not cached: ensure_pass re-reads
+    it, deletes a corrupt one or raises ForeignCache.
+    """
+    path = cache_path(s1_pass.item_id)
+    if not path.exists():
+        return False
+    try:
+        with np.load(path) as npz:
+            arrays = set(npz.files)
+            if "no_product" in arrays:
+                granules: tuple[str, ...] = ()
+            elif _PASS_ARRAYS <= arrays:
+                granules = tuple(str(g) for g in npz["granules"])
+            else:
+                return False
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
+        return False
+    return not _burst_ids(s1_pass.granules) - _burst_ids(granules)
 
 
 def save_pass(item_id: str, bands: PassBands) -> Path:

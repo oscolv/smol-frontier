@@ -578,12 +578,35 @@ enforced in this repo. Anything not implemented yet says **planned**.
   0.00 ha) when the flood map is compared with the level in float32, as
   the author does. `correct_bed` compares in float64 and counts one
   more pixel (+0.01 ha) on 168 of them; none crosses the 50 ha regime
-  cut or the 30–70 ha limit band, so no pass changes regime.
+  cut or the 30–70 ha limit band, so no pass changes regime. Two flags
+  read the corrected figure, not the raw one: `DESC_DRY_LARGE` (over
+  300 ha in LECHO) and `DESC_MAT_HIGH` (over 700 ha with a full
+  reservoir), so a corrected difference can move them. The closest
+  reference passes sit 0.91 ha under 700 ha (2024-12-26, 699.09 ha) and
+  1.70 ha over it (2026-10-30, 701.70 ha), and no LECHO pass is within
+  52 ha of 300 ha, so a corrected difference under 0.9 ha moves none.
+- **Dates:** a pass is dated by its UTC acquisition day, as in the
+  reference, and its SIH level and regime are read on that date. An ASC
+  pass at 00:48 UTC is 18:48 local on the day before; reading the level
+  of the local day instead changes the regime of 4 of the 447 ASC passes
+  up to 2026-11-24 and the 30–70 ha limit band of 7, so their raw
+  figures would no longer match.
 - **Grid:** S1 is classified on the flood map's 10 m grid (882×578,
   rows × columns), the author's 881×576 S1 grid plus one row north and
   one column on each side, west and east, on the same lattice (no staged
-  pixel falls in them), so `correct_bed` runs unchanged. The effective
-  resolution is OPERA's 30 m, and maps and derived products say so.
+  pixel falls in them), so `correct_bed` runs unchanged. OPERA is still
+  read on the author's fixed 30 m window, 494×392 pixels from (455370,
+  2232360): the 881×576 grid plus 3000 m on each side, on OPERA's native
+  lattice. The content sha256 the identity gate compares hashes `vv30`
+  and `vh30` with their shape, so a window derived from the 882×578
+  grid, whose corner is off the 30 m lattice, would change every sha.
+  The CMR search box is the author's fixed (−99.40, 20.08, −99.30,
+  20.18), not the reservoir's bounding box: CMR returns the bursts that
+  intersect the box, and the reservoir's box (−99.398, 20.082, −99.343,
+  20.161) drops burst `T078-165505-IW3` of the 2017-01-04 pass, which the
+  reference lists, so its granules and sha would no longer match.
+  The effective resolution is OPERA's 30 m, and maps and derived
+  products say so.
 - **Contract:** no field of `series.json` or `latest.json` changes;
   only their `schema_version` value moves to 3.7.0, as does that of
   `publish.json` and the `schema_version` column of the download CSVs.

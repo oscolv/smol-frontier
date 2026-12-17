@@ -10,6 +10,12 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+- Reclassify dark shoreline soil below or at the measured water level as
+  water after substrate and haze processing (#141). Hyacinth does not
+  change. Water, soil and regime can: 34 of 472 scenes leave EXPOSED_BED,
+  seven of them with more than 50 ha of expected bed. Rebuild affected
+  series before exporting maps.
+
 ## [0.17.1] - 2026-12-07
 
 Contract: schema 3.6.0, unchanged (`series.json` now states one entry

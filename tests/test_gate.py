@@ -412,17 +412,18 @@ def _stub_pipeline(monkeypatch: pytest.MonkeyPatch) -> list:
         valid_fraction=0.9,
     )
 
-    def fake_classify(scene, mirror=None):
+    def fake_classify(scene, mirror=None, *, submerged=None):
+        assert (submerged is None) == (mirror is None)
         seen.append(mirror)
         return result
 
     def fake_load_mirror(day, transform, crs, shape):
         assert (day, transform, crs, shape) == (date(2026, 10, 27), "T", "C", (4, 5))
-        return mirror
+        return mirror, ~mirror
 
     monkeypatch.setattr(gate_mod, "ingest_with_fallback", lambda s: (ing, ""))
     monkeypatch.setattr(gate_mod.pipeline, "classify", fake_classify)
-    monkeypatch.setattr(gate_mod, "load_day_mirror", fake_load_mirror)
+    monkeypatch.setattr(gate_mod, "load_day_masks", fake_load_mirror)
     monkeypatch.setattr(
         gate_mod,
         "assess_quality",
@@ -452,7 +453,7 @@ def test_measure_scene_baseline_passes_no_mirror(
     def boom(*args, **kwargs):
         raise AssertionError("mirror must not be loaded with rescue off")
 
-    monkeypatch.setattr(gate_mod, "load_day_mirror", boom)
+    monkeypatch.setattr(gate_mod, "load_day_masks", boom)
     target = GateTarget(ref=_ref(date=date(2026, 10, 27)))
     row = gate_mod.measure_scene(target, rescue=False)
     assert row.error == ""

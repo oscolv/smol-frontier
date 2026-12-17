@@ -596,9 +596,9 @@ def test_classify_prints_haze_ha_and_passes_the_day_mirror(
 
     def fake_load(day, transform, crs, shape):
         loads.append((day, transform, crs, shape))
-        return mirror
+        return mirror, ~mirror
 
-    monkeypatch.setattr(cli, "load_day_mirror", fake_load)
+    monkeypatch.setattr(cli, "load_day_masks", fake_load)
     seen: list[object] = []
     fake_result = SimpleNamespace(
         scene_id="S2X",
@@ -618,7 +618,8 @@ def test_classify_prints_haze_ha_and_passes_the_day_mirror(
         n_substrate=0,
     )
 
-    def fake_classify(i, m=None):
+    def fake_classify(i, m=None, *, submerged=None):
+        assert np.array_equal(submerged, ~mirror)
         seen.append(m)
         return fake_result
 

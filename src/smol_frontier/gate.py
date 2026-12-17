@@ -25,7 +25,7 @@ import numpy as np
 
 from smol_frontier.classify import pipeline
 from smol_frontier.config import PROJECT_ROOT, settings
-from smol_frontier.hydro.bed import load_day_mirror
+from smol_frontier.hydro.bed import load_day_masks
 from smol_frontier.ingest import IngestedScene, ingest_scene
 from smol_frontier.quality import assess_quality
 from smol_frontier.sources.radiometry import AnomalousProduct
@@ -708,12 +708,12 @@ def ingest_with_fallback(scene: SceneMeta) -> tuple[IngestedScene, str]:
 def _measure_scene_meta(scene, *, rescue: bool = True) -> MeasuredScene:
     """Classify one ingested scene: raw hectares + light + regime."""
     ing, note = ingest_with_fallback(scene)
-    mirror: np.ndarray | None = None
+    mirror = submerged = None
     if rescue:
-        mirror = load_day_mirror(
+        mirror, submerged = load_day_masks(
             ing.scene.datetime.date(), ing.transform, ing.crs, np.shape(ing.inside)
         )
-    result = pipeline.classify(ing, mirror)
+    result = pipeline.classify(ing, mirror, submerged=submerged)
     quality = assess_quality(result)
     ha = result.ha_per_class
     return MeasuredScene(

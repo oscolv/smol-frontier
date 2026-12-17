@@ -207,7 +207,8 @@ def scene_env(
             inside=np.ones((20, 20), dtype=bool),
         )
 
-    def fake_classify(ing: object, mirror: np.ndarray | None = None):
+    def fake_classify(ing: object, mirror: np.ndarray | None = None, *, submerged=None):
+        env.submerged = submerged
         env.classify_mirrors.append(mirror)
         return SimpleNamespace(
             class_map=_class_map(),
@@ -1688,6 +1689,7 @@ def test_publish_map_reclassifies_with_the_run_row_mirror(
     (mirror,) = scene_env.classify_mirrors
     expected = day_mirror(_flood_stage(), FULL_MARGIN_M)
     assert mirror.dtype == bool
+    assert np.array_equal(scene_env.submerged, day_mirror(_flood_stage(), 2010.123456))
     assert np.array_equal(mirror, expected)
     # the full-precision margin, not the row's 2-dp one (pixel at 2010.548)
     assert not mirror[2, 15]

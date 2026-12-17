@@ -31,10 +31,10 @@
     "pct_reservoir_raw": 34.42433841682342,
     "regime": "EXPOSED_BED",
     "removed_ha": 418.69,
-    "soil_ha": 98.59,
+    "soil_ha": 98.48,
     "tile_cloud_pct": null,
     "valid_frac": 0.9767705427339589,
-    "water_ha": 701.43
+    "water_ha": 701.54
   },
   "status": "ok",
   "tile_cloud_pct": null,

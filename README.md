@@ -68,12 +68,16 @@ why the design is the way it is.
 
 This code reimplements the author's earlier research method from scratch.
 An identity gate checks it against the author's reference series of 468
-scenes from 2017 to 2026. On 2026-11-19 the full gate gave these results:
+scenes from 2017 to 2026. On 2026-12-17 the full gate gave these results:
 
 - Median difference in total hyacinth: 0.01 ha.
 - 95th percentile: 0.11 ha.
 - Largest difference: 0.43 ha, on 2023-10-28.
-- Quality light and regime: the same on all 468 scenes.
+- Quality light: the same on all 468 scenes.
+- Regime: the same on 435 scenes. The other 33 are EXPOSED_BED in the
+  reference and not here, because smolf relabels dark shore soil at or below
+  the day's water level as water and the reference does not
+  ([`docs/decisions.md`](docs/decisions.md), section 24).
 
 To rerun the full gate, use `uv run smolf gate identity --all`.
 

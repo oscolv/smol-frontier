@@ -196,6 +196,28 @@ def _fit_water_posterior(
     )
 
 
+def _soil_mask(
+    valid: np.ndarray,
+    border: np.ndarray,
+    bsi: np.ndarray,
+    mndwi: np.ndarray,
+    ndvi: np.ndarray,
+    ndre: np.ndarray,
+    nsd: np.ndarray,
+) -> np.ndarray:
+    """Provisional soil for both passes, including substrate anchors."""
+    s = settings
+    return (
+        valid
+        & border
+        & (bsi > s.SOIL_BSI_MIN)
+        & (mndwi < s.SOIL_MNDWI_MAX)
+        & (ndvi < s.SOIL_NDVI_MAX)
+        & (ndre < s.SOIL_NDRE_MAX)
+        & (nsd < s.SOIL_NSD_MAX)
+    )
+
+
 def stage1(
     fai: np.ndarray,
     ndvi: np.ndarray,
@@ -232,15 +254,7 @@ def stage1(
     flat_conf = confidence.ravel()
 
     # Stage 0 — soil, only inside the border strip.
-    soil = (
-        valid
-        & border
-        & (bsi > s.SOIL_BSI_MIN)
-        & (mndwi < s.SOIL_MNDWI_MAX)
-        & (ndvi < s.SOIL_NDVI_MAX)
-        & (ndre < s.SOIL_NDRE_MAX)
-        & (nsd < s.SOIL_NSD_MAX)
-    )
+    soil = _soil_mask(valid, border, bsi, mndwi, ndvi, ndre, nsd)
     classes[soil] = s.CLASS_BARE_SOIL
     confidence[soil] = 1.0
 
@@ -599,15 +613,7 @@ def haze_pass(
     nsd = np.asanyarray(nsd, dtype=np.float64)
     b08 = np.asanyarray(b08, dtype=np.float64)
 
-    soil = (
-        n
-        & border
-        & (bsi > s.SOIL_BSI_MIN)
-        & (mndwi < s.SOIL_MNDWI_MAX)
-        & (ndvi < s.SOIL_NDVI_MAX)
-        & (ndre < s.SOIL_NDRE_MAX)
-        & (nsd < s.SOIL_NSD_MAX)
-    )
+    soil = _soil_mask(n, border, bsi, mndwi, ndvi, ndre, nsd)
     water = n & ~soil & (b08 < s.NIR_WATER_MAX) & (nsd < s.NSD_VEG_MIN)
     rest = n & ~soil & ~water
     thr = first.nir_thr_used

@@ -16,7 +16,7 @@ from smol_frontier import paths
 from smol_frontier.classify import pipeline
 from smol_frontier.classify.masks import scl_invalid, spectral_cloud
 from smol_frontier.config import settings
-from smol_frontier.hydro.bed import correct_bed, load_day_mirror
+from smol_frontier.hydro.bed import correct_bed, load_day_masks
 from smol_frontier.ingest import cache_path, ingest_scene
 from smol_frontier.quality import QualityReport, assess_quality
 from smol_frontier.sources.stac import SceneMeta
@@ -44,11 +44,13 @@ def _classify_cached(scene_id: str, day: date, *, rescue: bool = True):
         assets={},
     )
     ing = ingest_scene(meta)
-    mirror = None
+    mirror = submerged = None
     if rescue:
-        mirror = load_day_mirror(day, ing.transform, ing.crs, np.shape(ing.inside))
+        mirror, submerged = load_day_masks(
+            day, ing.transform, ing.crs, np.shape(ing.inside)
+        )
         assert mirror is not None
-    result = pipeline.classify(ing, mirror)
+    result = pipeline.classify(ing, mirror, submerged=submerged)
     quality = assess_quality(result)
     bed = correct_bed(result.class_map, ing.transform, ing.crs, day)
     return result, quality, bed
@@ -104,7 +106,8 @@ def test_control_scene_2026_10_12() -> None:
     v2026-10-22 (see test_control_scene_2026_10_12_no_rescue).
     """
     result, quality, bed = _classify_cached(SCENE_2026_10_12, date(2026, 10, 12))
-    _assert_control_figures(result, 350.24, 474.39, 415.86, 0.11, 824.63, 65.36)
+    # #141 moves 0.10 ha from soil to water. Rescue-off stays historical.
+    _assert_control_figures(result, 350.24, 474.39, 415.96, 0.01, 824.63, 65.36)
     assert round(result.hyacinth_under_haze_ha, 2) == 6.29
     assert round(result.valid_fraction, 4) == 0.9782
     assert round(result.cloud_fraction, 4) == 0.0218
@@ -137,7 +140,8 @@ def test_control_scene_2024_06_09() -> None:
     ~0.1 ha gap is the STAC backend, as before.
     """
     result, quality, bed = _classify_cached(SCENE_2024_06_09, date(2024, 6, 9))
-    _assert_control_figures(result, 171.36, 262.85, 700.98, 98.67, 434.21, 34.41)
+    # #141 moves 0.11 ha from soil to water below the measured level.
+    _assert_control_figures(result, 171.36, 262.85, 701.09, 98.56, 434.21, 34.41)
     assert round(result.hyacinth_under_haze_ha, 2) == 1.96
     assert round(result.valid_fraction, 4) == 0.9763
     _assert_quality(quality, "GOOD", "EXPOSED_BED")
@@ -254,3 +258,36 @@ def test_cloud_test_separates_haze_from_control() -> None:
     assert round(_spectral_only_fraction(control), 4) == 0.0
     assert round(control_result.valid_fraction, 4) == 1.0
     assert round(control_result.hyacinth_total_ha, 2) == 486.41
+
+
+def test_border_soil_requires_both_dark_bands_and_submergence() -> None:
+    soil = settings.CLASS_BARE_SOIL
+    classes = np.array(
+        [soil, soil, soil, soil, settings.CLASS_INTERFACE, settings.CLASS_NODATA]
+    )
+    hit = pipeline._submerged_dark_soil(
+        classes,
+        np.array([True, False, True, True, True, True]),
+        np.array([-0.001, 0.01, 0.12, 0.01, 0.01, 0.01]),
+        np.array([0.009, 0.009, 0.009, 0.10, 0.009, 0.009]),
+    )
+    assert hit.tolist() == [True, False, False, False, False, False]
+
+
+def test_dark_border_2026_12_16() -> None:
+    day = date(2026, 12, 16)
+    scene_id = "S2C_MSIL2A_20261216T170721_R069_T14QMH_20261216T203757"
+    ing = _ingest_cached(scene_id, day)
+    mirror, submerged = load_day_masks(day, ing.transform, ing.crs, ing.inside.shape)
+    if submerged is None:
+        pytest.skip("requires refreshed SIH record")
+    old = pipeline.classify(ing, mirror)
+    result = pipeline.classify(ing, mirror, submerged=submerged)
+    changed = old.class_map != result.class_map
+    assert changed.sum() == 12270
+    assert (old.class_map[changed] == settings.CLASS_BARE_SOIL).all()
+    assert (result.class_map[changed] == settings.CLASS_WATER).all()
+    assert result.n_substrate == old.n_substrate == 300
+    assert result.nir_water_frac == old.nir_water_frac
+    assert result.ha_per_class[settings.CLASS_BARE_SOIL] == 3.05
+    _assert_quality(assess_quality(result), "GOOD", "")

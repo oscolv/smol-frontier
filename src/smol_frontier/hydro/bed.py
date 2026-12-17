@@ -39,7 +39,7 @@ __all__ = [
     "cushion_ha",
     "day_mirror",
     "exposed_bed_mask",
-    "load_day_mirror",
+    "load_day_masks",
 ]
 
 
@@ -246,30 +246,31 @@ def correct_bed(
     return replace(numbers, margin_m=round(numbers.margin_m, 2))
 
 
-def day_mirror(flood_stage: np.ndarray, margin_m: float) -> np.ndarray:
-    """Pixels the level-plus-margin leaves under water (pure; boolean array)."""
+def day_mirror(flood_stage: np.ndarray, stage_m: float) -> np.ndarray:
+    """Pixels under water at ``stage_m`` (pure; boolean array).
+
+    Callers pass the level plus margin (haze) or the level alone (dark soil).
+    """
     flood = np.asanyarray(flood_stage, dtype=np.float64)
-    return (flood != FLOOD_NODATA) & (flood <= margin_m)
+    return (flood != FLOOD_NODATA) & (flood <= stage_m)
 
 
-def load_day_mirror(
-    day: date,
-    transform: rasterio.Affine,
-    crs: str,
-    shape: tuple[int, int],
-) -> np.ndarray | None:
-    """The day's water mirror on the scene grid, or None when unavailable.
+def load_day_masks(
+    day: date, transform: rasterio.Affine, crs: str, shape: tuple[int, int]
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """The day's margin mirror (haze) and strict level mask (dark soil).
 
-    None when the day has no SIH level (or it is NaN), the flood map or
+    Both None when the day has no SIH level (or it is NaN), the flood map or
     curve is missing, or the grid (shape, transform, crs) differs from the
-    flood map: nothing is then rescued. Uses the full-precision margin, the
-    same one correct_bed() applies. Nothing is ever downloaded here.
+    flood map: nothing is then rescued or corrected. The mirror uses the
+    full-precision margin, the same one correct_bed() applies. Nothing is
+    ever downloaded here.
     """
     inputs, _, level = _load_day_inputs(day, transform, crs, shape)
     if inputs is None or level is None or math.isnan(level):
-        return None
+        return None, None
     flood, curve = inputs
     margin = bed_margin(
         level, curve.stage_m, curve.area_km2, curve.area_p2_5, curve.area_p97_5
     )
-    return day_mirror(flood, margin)
+    return day_mirror(flood, margin), day_mirror(flood, level)

@@ -9,9 +9,10 @@ one was generated from the cached copy of the dry-season control scene.
 Since the haze rescue (issue #69) both rows were regenerated with the
 series builder's own `process_scene` on the cached files (identity fields
 and cache hashes kept), so they carry `hyacinth_under_haze_ha` and the
-rescue-on figures. The Earth Search 2024-06-09 record is copied verbatim
+rescue-on figures. The Earth Search 2024-06-09 record is derived
 from the production run 20261119T200232 (smolf 0.8.1); it backs the
-`exposed_bed_example` test (issue #87).
+`exposed_bed_example` test (issue #87). For #141 the water and soil areas
+were recomputed on the three cached inputs. All hyacinth figures stand.
 
 Skips with a clear reason when the scene is not cached (CI) or the local
 cache file is not the one the record was built from (a re-fetch): a cache
@@ -278,6 +279,13 @@ def test_publish_regression_same_month_clipped_to_the_reservoir(
 #   2017-02 to 2026-11, Earth Search); its November block is the one the
 #   homepage shows.
 FIXTURE_RUN = "20261119T200232"
+# WHY: publish re-classifies the run's latest scene and its dry-season
+#   example, and refuses rows that disagree. The run predates #141, which
+#   moved dark shore soil to water in both; nothing else in their rows moved.
+MOVED_BY_141 = {
+    SCENE_2024_06_09_ES: {"water_ha": 701.54, "soil_ha": 98.48},
+    "S2A_14QMH_20261108_0_L2A": {"water_ha": 478.68, "soil_ha": 0.0},
+}
 
 
 def test_publish_regression_same_month_featured_years(tmp_path: Path) -> None:
@@ -300,8 +308,17 @@ def test_publish_regression_same_month_featured_years(tmp_path: Path) -> None:
                 pytest.skip(
                     f"cached {item_id} is not the file the record was built from"
                 )
+    series_root = tmp_path / "series"
+    scenes_dir = series_root / FIXTURE_RUN / "scenes"
+    scenes_dir.mkdir(parents=True)
+    shutil.copy(run_dir / "manifest.json", series_root / FIXTURE_RUN)
+    for record in records:
+        item_id = record["item_id_requested"]
+        if item_id in MOVED_BY_141:
+            record["row"].update(MOVED_BY_141[item_id])
+        (scenes_dir / f"{item_id}.json").write_text(json.dumps(record), "utf-8")
     out_dir = publish.publish_run(
-        run_id=FIXTURE_RUN, out_dir=tmp_path / "pub", series_root=paths.series_dir()
+        run_id=FIXTURE_RUN, out_dir=tmp_path / "pub", series_root=series_root
     )
     latest = json.loads((out_dir / "latest.json").read_text(encoding="utf-8"))
     years = latest["same_month"]["years"]

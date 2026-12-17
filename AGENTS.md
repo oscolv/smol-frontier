@@ -30,8 +30,9 @@ The pipeline in order, one line per stage:
   (plus `haze_pass`, the frozen second pass over haze-over-vegetation
   pixels)
 - `classify()` — `classify/pipeline.py` (`smolf classify`; loads the day's
-  water mirror, `hydro.bed.load_day_mirror`, and rescues hyacinth under
-  thin haze inside it with the haze second pass; reports
+  water masks, `hydro.bed.load_day_masks`, and rescues hyacinth under
+  thin haze inside the mirror with the haze second pass; last, dark soil at
+  or below the day's level becomes water; reports
   `hyacinth_under_haze_ha`)
 - Quality light + regime — `quality.py`
 - Exposed-bed correction — `hydro/bed.py`, using levels (`hydro/levels.py`,
@@ -141,7 +142,8 @@ Moved by #69 (haze rescue, v0.8.0; author's reference v2026-11-19). The
 regression helper passes the day's water mirror, as `smolf classify` does:
 
 - 2026-10-12: hyacinth 824.63 ha (dense 350.24, interface 474.39), of which
-  6.29 under haze; water 415.86, soil 0.11, 65.36 % of 1261.75 ha; light
+  6.29 under haze; water 415.96, soil 0.01 (415.86 / 0.11 before #141),
+  65.36 % of 1261.75 ha; light
   GOOD; regime clean; exposed bed: applied, nothing removed. (Author:
   824.63 = dense 347.49 + interface 477.14, haze 6.29; same total, the
   dense/interface split gap predates #69.)
@@ -154,6 +156,9 @@ regression helper passes the day's water mirror, as `smolf classify` does:
   light GOOD; regime TURBIDITY.
 - 2026-11-08 (Earth Search): 780.95 ha, 61.89 %, 49.96 under haze; light
   GOOD.
+- 2026-12-16 (level 2017.94 m; needs the refreshed level record):
+  hyacinth 817.38 ha; water 440.05, soil 3.05 (317.35 / 125.75 before
+  #141); light GOOD; regime clean.
 - With `mirror=None` (rescue off) the v2026-10-22 values still hold:
   2026-10-12 818.34 ha (dense 350.24, interface 468.10, 64.86 %);
   2024-06-09 raw 432.25 → corrected 13.74 ha (author 432.38 → 13.73).

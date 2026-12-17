@@ -1,13 +1,17 @@
 """Tests for the Sentinel-1 classifier (pure functions + cached golden passes)."""
 
+from datetime import date
+
 import numpy as np
 import pytest
+import requests
 
+from smol_frontier import paths
 from smol_frontier.classify import s1
 from smol_frontier.config import s1_settings
 from smol_frontier.hydro.bed import BedCorrection
 from smol_frontier.sources import opera
-from smol_frontier.sources.opera import S1Pass
+from smol_frontier.sources.opera import PassBands, S1Pass
 
 
 def _db(value):
@@ -122,3 +126,63 @@ def test_golden_passes_match_the_reference(item_id):
     # The corrected figure is a measured tolerance (docs/decisions.md 25):
     # at most 0.02 ha on the 911 reference passes.
     assert result.bed.hyacinth_corrected_ha == pytest.approx(corrected, abs=0.02)
+
+
+def _cli(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from smol_frontier.cli import app
+
+    monkeypatch.setattr(paths, "s1_dir", lambda: tmp_path / "s1out")
+    monkeypatch.setattr(paths, "s1_cache_dir", lambda: tmp_path / "s1")
+    return CliRunner(), app
+
+
+_PASS_ID = "S1A_T041_20250212T123421"
+
+
+def test_cli_classify_refuses_a_stale_level_record_with_exit_2(tmp_path, monkeypatch):
+    runner, app = _cli(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "smol_frontier.cli.last_day_with_level", lambda: date(2020, 1, 1)
+    )
+    result = runner.invoke(app, ["s1", "classify", _PASS_ID])
+    assert result.exit_code == 2
+    assert "smolf levels update" in result.output
+
+
+def test_cli_classify_never_reads_a_pass_off_the_catalogue(tmp_path, monkeypatch):
+    runner, app = _cli(tmp_path, monkeypatch)
+
+    def read_pass(s1_pass, session=None):
+        pytest.fail("an uncatalogued pass id must not be read from ASF")
+
+    monkeypatch.setattr(opera, "read_pass", read_pass)
+    result = runner.invoke(app, ["s1", "classify", _PASS_ID])
+    assert result.exit_code == 1
+    assert "nor cached" in result.output
+
+
+def test_cli_classify_rereads_a_catalogued_pass_missing_a_burst(tmp_path, monkeypatch):
+    runner, app = _cli(tmp_path, monkeypatch)
+    ur = "OPERA_L2_RTC-S1_T041-{}-IW1_20250212T123421Z_20250213T000000Z_S1A_30_v1.0"
+    full = S1Pass.from_item_id(
+        _PASS_ID, granules=(ur.format("087000"), ur.format("087001"))
+    )
+    opera.write_catalog([full], tmp_path / "s1out" / "catalog.csv")
+    vv = np.ones(opera.WINDOW_SHAPE, np.float32)
+    opera.save_pass(
+        _PASS_ID, PassBands(vv, vv / 10, full.granules[:1], ("20250213T000000",))
+    )
+    seen = []
+
+    def read_pass(s1_pass, session=None):
+        seen.append(s1_pass.granules)
+        raise requests.ConnectionError("CMR down")
+
+    monkeypatch.setattr(opera, "read_pass", read_pass)
+    result = runner.invoke(app, ["s1", "classify", _PASS_ID])
+    assert seen == [full.granules]
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert f"error: {_PASS_ID}: CMR down" in result.output

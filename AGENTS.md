@@ -190,9 +190,14 @@ The author's prior research and the SIH data are in Spanish:
   azolve = sedimentation; semáforo = traffic light;
   BUENA/DUDOSA/MALA = GOOD/DOUBTFUL/POOR; régimen LECHO/TURBIDEZ =
   EXPOSED_BED/TURBIDITY; pasada = Sentinel-1 pass; órbita ASC/DESC =
-  ascending/descending orbit; uso_oficial = official_use;
-  ASC_TARDE = ASC_LATE; vaso lleno = full reservoir; SIN_COTA = no level
-  that day; SIH = Sistema de Información Hidrológica
+  ascending/descending orbit; uso_oficial = official_use; vaso lleno =
+  full reservoir; SIN_COTA = no level that day; S1 flags (author →
+  smolf): ASC_TARDE = ASC_LATE, ASC_VASO_LLENO = ASC_FULL_RESERVOIR,
+  DESC_LECHO_GRANDE = DESC_DRY_LARGE, DESC_MANTO_ALTO = DESC_MAT_HIGH,
+  REGIMEN_LIMITE = REGIME_LIMIT, REGIMEN_SIN_COTA = REGIME_NO_LEVEL,
+  RATIO_COHERENCIA_BAJA = RATIO_COHERENCE_LOW, RATIO_LIRIO_ANOMALO =
+  RATIO_HYACINTH_ANOMALOUS, COBERTURA_PARCIAL = PARTIAL_COVERAGE;
+  SIH = Sistema de Información Hidrológica
   (CONAGUA), Mexico's national hydrometric information system.
 
 ## Dependencies

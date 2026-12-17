@@ -571,18 +571,30 @@ enforced in this repo. Anything not implemented yet says **planned**.
   stage–area curve, SIH levels), not the author's copies. Identity with
   the author's series v2026-12-17 (911 passes, 460 official) is required
   on the raw figures; the corrected figures are reported as a measured
-  tolerance. Measured on 2026-12-17: on all 904 reference passes with a
-  level, smolf's inputs give the same expected bed (max |Δ| 0.00 ha) and
-  the same level-plus-margin, so no pass changes regime.
-- **Grid:** S1 is classified on the flood map's 10 m grid (882×578), the
-  author's 881×576 S1 grid plus one pixel west and north on the same
-  lattice, so `correct_bed` runs unchanged. The effective resolution is
-  OPERA's 30 m, and maps and derived products say so.
-- **Contract:** `series.json` and `latest.json` do not change. The
-  viewer archive is described by its own JSON Schemas in `schemas/`
-  (schema 3.7.0), so endho can validate it (#122).
-- **Rejected:** S1 figures in the public contract or on the homepage;
-  filling OPERA gaps with Planetary Computer passes (different
+  tolerance. Measured on 2026-12-17 on the 904 reference passes up to
+  2026-11-24, the end of the committed SIH record (the last 7, through
+  2026-12-14, need `smolf levels update`): smolf's inputs give the same
+  level and level-plus-margin, and the same expected bed (max |Δ|
+  0.00 ha) when the flood map is compared with the level in float32, as
+  the author does. `correct_bed` compares in float64 and counts one
+  more pixel (+0.01 ha) on 168 of them; none crosses the 50 ha regime
+  cut or the 30–70 ha limit band, so no pass changes regime.
+- **Grid:** S1 is classified on the flood map's 10 m grid (882×578,
+  rows × columns), the author's 881×576 S1 grid plus one row north and
+  one column on each side, west and east, on the same lattice (no staged
+  pixel falls in them), so `correct_bed` runs unchanged. The effective
+  resolution is OPERA's 30 m, and maps and derived products say so.
+- **Contract:** no field of `series.json` or `latest.json` changes;
+  only their `schema_version` value moves to 3.7.0, as does that of
+  `publish.json` and the `schema_version` column of the download CSVs.
+  The S1 viewer archive is the only S1 output inside the contract: it is
+  described by its own JSON Schemas in `schemas/`, released as schema
+  3.7.0, so endho can validate it (#122). Stage 4 adds this kind of
+  minor bump (new schemas, no field change) to the versioning rules of
+  `docs/contract.md`, which today allow only an optional field or a
+  photo rendering change.
+- **Rejected:** S1 figures in `series.json`, `latest.json` or on the
+  homepage; filling OPERA gaps with Planetary Computer passes (different
   thresholds); copying the author's hydrology inputs.
 - **Where in this repo:** planned: `sources/opera.py`, `classify/s1.py`,
   the S1 series and `smolf gate s1-identity`, `smolf export s1-viewer`,

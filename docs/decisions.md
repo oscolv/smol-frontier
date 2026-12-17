@@ -526,10 +526,12 @@ enforced in this repo. Anything not implemented yet says **planned**.
 - **Regime moves with soil:** over the 472 scenes of the final run 34 leave
   EXPOSED_BED (27 to TURBIDITY, 7 to clean); against the author's reference
   that is 33 new regime differences, which the identity gate reports but
-  does not fail on. Most had false soil over a full reservoir, but seven
-  have more than 50 ha of expected bed (2020-09-03, 2020-12-12, 2021-05-21,
-  2021-05-31, 2021-06-20, 2023-01-31, 2025-03-06): their soil was 50–59 ha
-  and falls just under `REGIME_SOIL_MAX_HA = 50`. A regime other than
+  does not fail on. Only seven of the 34 had a full reservoir (less than
+  5 ha of expected bed). Twenty had 5–47 ha of expected bed, less than the
+  soil they reported. The last seven have more than 50 ha (2020-09-03,
+  2020-12-12, 2021-05-21, 2021-05-31, 2021-06-20, 2023-01-31, 2025-03-06):
+  their soil was 50–59 ha and falls to 37–49 ha, under
+  `REGIME_SOIL_MAX_HA = 50`. A regime other than
   EXPOSED_BED therefore does not prove that no bed is exposed. The quality
   light, bed correction and hyacinth do not read the regime.
 - **Rejected:** a narrower `BORDER_ZONE_M` (50 m leaves 54.87 ha on

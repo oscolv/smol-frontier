@@ -364,7 +364,16 @@ mirror and compares against v2026-10-22 (`BASELINE_REFERENCE_CSV`, 465
 scenes), proving the rescue only adds. The report names the reference and
 the mode.
 
-Measured with the rescue, `--all`
+Measured with the rescue and the dark-soil correction (§5, #141),
+`--all` (`gate_20261217T042555`): 468 scenes, the same hyacinth
+statistics as before the correction (next paragraph), light agreement
+468/468, regime agreement 435/468, 0 errors — PASS. The 33 regime
+differences are EXPOSED_BED in the reference and TURBIDITY (27) or clean
+(6) here: the reference has no such correction, and the verdict does not
+read the regime (`docs/decisions.md` §24). `--baseline` passes neither
+mask, so it is unaffected.
+
+Measured with the rescue, before the dark-soil correction, `--all`
 (`outputs/identity_gate/gate_20261119T183458.md`, `.csv`): 468 scenes,
 median |Δ| 0.01 ha, p95 0.11 ha, max 0.43 ha (2023-10-28
 `S2B_14QMH_20231028_0_L2A`), light and regime agreement 468/468, 0

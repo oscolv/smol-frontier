@@ -756,10 +756,6 @@ def analysis_logistic(
     typer.echo(f"analysed: {out_dir}")
 
 
-if __name__ == "__main__":
-    app()
-
-
 s1_app = typer.Typer(
     help="Sentinel-1 (OPERA RTC-S1) path for the digital twin; see docs/decisions.md 25."
 )
@@ -777,19 +773,26 @@ def s1_catalog(
 ) -> None:
     """List the OPERA passes over the reservoir from NASA CMR.
 
-    Writes outputs/s1/catalog.csv (one row per pass: UTC date, time,
-    orbit, track, item id, platform and its granules). Only CMR is
-    contacted. Exit 1 if CMR cannot be reached.
+    Adds the passes found between --start and --end to
+    outputs/s1/catalog.csv (one row per pass: UTC date, time, orbit, track,
+    item id, platform and its granules). A pass already catalogued keeps
+    its row, so a later or narrower run never drops or re-keys a pass;
+    delete the file to rebuild it. Only CMR is contacted. Exit 1 if CMR
+    cannot be reached.
     """
     try:
         passes = opera.search_passes(start.date(), end.date())
     except requests.RequestException as exc:
         typer.echo(f"error: CMR unreachable: {_one_line(exc)}", err=True)
         raise typer.Exit(1)
-    path = opera.write_catalog(passes, _s1_catalog_path())
-    by_orbit = {o: sum(p.orbit == o for p in passes) for o in ("DESC", "ASC")}
+    path = _s1_catalog_path()
+    existing = opera.read_catalog(path) if path.exists() else []
+    catalogue = opera.merge_catalog(existing, passes)
+    opera.write_catalog(catalogue, path)
+    by_orbit = {o: sum(p.orbit == o for p in catalogue) for o in ("DESC", "ASC")}
     typer.echo(
-        f"catalog: {len(passes)} passes (DESC {by_orbit['DESC']}, "
+        f"catalog: {len(passes)} passes found, {len(catalogue) - len(existing)} "
+        f"new; {len(catalogue)} catalogued (DESC {by_orbit['DESC']}, "
         f"ASC {by_orbit['ASC']}) -> {path}"
     )
 
@@ -821,20 +824,31 @@ def s1_fetch(
     failed = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(opera.ensure_pass, p): p for p in todo}
-        for done, future in enumerate(as_completed(futures), start=1):
-            s1_pass = futures[future]
-            try:
-                bands = future.result()
-            except Exception as exc:  # noqa: BLE001 - report every pass, keep going
-                failed += 1
+        try:
+            for done, future in enumerate(as_completed(futures), start=1):
+                s1_pass = futures[future]
+                try:
+                    bands = future.result()
+                except Exception as exc:  # noqa: BLE001 - report every pass, keep going
+                    failed += 1
+                    typer.echo(
+                        f"[{done}/{len(todo)}] {s1_pass.item_id} "
+                        f"FAILED: {_one_line(exc)}"
+                    )
+                    continue
                 typer.echo(
-                    f"[{done}/{len(todo)}] {s1_pass.item_id} FAILED: {_one_line(exc)}"
+                    f"[{done}/{len(todo)}] {s1_pass.item_id} "
+                    f"{opera.content_sha256(bands)[:12]}"
                 )
-                continue
-            typer.echo(
-                f"[{done}/{len(todo)}] {s1_pass.item_id} "
-                f"{opera.content_sha256(bands)[:12]}"
-            )
+        except BaseException:
+            # WHY: on Ctrl-C drop the queued passes; leaving the with-block
+            #   would otherwise read every one of them before exiting.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     if failed:
         typer.echo(f"error: {failed} passes failed", err=True)
         raise typer.Exit(1)
+
+
+if __name__ == "__main__":
+    app()

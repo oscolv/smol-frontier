@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import zipfile
+import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -43,6 +44,7 @@ __all__ = [
     "WINDOW_CRS",
     "WINDOW_SHAPE",
     "WINDOW_TRANSFORM",
+    "ForeignCache",
     "Granule",
     "IncompletePass",
     "PassBands",
@@ -52,6 +54,7 @@ __all__ = [
     "ensure_pass",
     "group_passes",
     "load_pass",
+    "merge_catalog",
     "missing_bursts",
     "pass_granules",
     "read_catalog",
@@ -93,6 +96,12 @@ WINDOW_TRANSFORM: Affine = from_origin(455370.0, 2232360.0, 30.0, 30.0)
 WINDOW_SHAPE = (494, 392)
 
 CMR_PAGE_SIZE = 2000
+
+# WHY: bound every CMR request and every ASF range read so a stalled
+#   connection fails the pass (reported, re-read on the next fetch) instead
+#   of hanging `smolf s1 fetch` forever; GDAL sets no HTTP timeout by default.
+# HOW: the author's CMR timeout; a 30 m burst window is a few MB, far
+#   under it on any working link.
 _HTTP_TIMEOUT_S = 120
 
 _GRANULE_UR = re.compile(
@@ -109,6 +118,10 @@ _PLATFORM = {
 
 class IncompletePass(Exception):
     """A read lacks bursts the catalogue listed; it must not be cached."""
+
+
+class ForeignCache(Exception):
+    """A readable npz at a pass's cache path that this module did not write."""
 
 
 @dataclass(frozen=True)
@@ -342,6 +355,7 @@ def _gdal_env() -> dict[str, str]:
         "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
         "GDAL_HTTP_MAX_RETRY": "5",
         "GDAL_HTTP_RETRY_DELAY": "5",
+        "GDAL_HTTP_TIMEOUT": str(_HTTP_TIMEOUT_S),
         # WHY: ASF's signed CloudFront answers 403 to HEAD on reprocessed
         #   products.
         "CPL_VSIL_CURL_USE_HEAD": "NO",
@@ -437,31 +451,42 @@ def cache_path(item_id: str) -> Path:
     return paths.s1_cache_dir() / "passes" / f"{item_id}.npz"
 
 
+_PASS_ARRAYS = frozenset({"vv30", "vh30", "granules", "produced"})
+
+
 def load_pass(item_id: str) -> PassBands | None:
     """The cached pass, or None when absent.
 
-    An unreadable npz (cut short, foreign) is deleted with a warning and
-    counts as absent.
+    A corrupt npz (cut short, not an npz) is deleted with a warning and
+    counts as absent. A readable npz without this module's arrays (another
+    tool's cache, such as the author's) raises ForeignCache and is kept; an
+    I/O error propagates and deletes nothing.
     """
     path = cache_path(item_id)
     if not path.exists():
         return None
     try:
         with np.load(path) as npz:
-            if "no_product" in npz.files:
+            arrays = set(npz.files)
+            if "no_product" in arrays:
                 return NO_PRODUCT
-            return PassBands(
-                vv30=npz["vv30"],
-                vh30=npz["vh30"],
-                granules=tuple(str(g) for g in npz["granules"]),
-                produced=tuple(str(p) for p in npz["produced"]),
-            )
-    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+            if _PASS_ARRAYS <= arrays:
+                return PassBands(
+                    vv30=npz["vv30"],
+                    vh30=npz["vh30"],
+                    granules=tuple(str(g) for g in npz["granules"]),
+                    produced=tuple(str(p) for p in npz["produced"]),
+                )
+    except (ValueError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         logger.warning(
             "unreadable S1 cache %s (%s: %s): deleted", path, type(exc).__name__, exc
         )
         path.unlink(missing_ok=True)
         return None
+    raise ForeignCache(
+        f"{path} holds arrays {sorted(arrays)}, not an S1 pass of this cache; "
+        "move it aside (it is not deleted)"
+    )
 
 
 def save_pass(item_id: str, bands: PassBands) -> Path:
@@ -522,6 +547,38 @@ def write_catalog(passes: Iterable[S1Pass], path: Path) -> Path:
     return path
 
 
+def merge_catalog(existing: Iterable[S1Pass], found: Iterable[S1Pass]) -> list[S1Pass]:
+    """The catalogue plus the found passes it lacks, by acquisition time (pure).
+
+    A catalogued pass keeps its row. A found pass of the same platform and
+    track within PASS_WINDOW_MIN of a catalogued one is the same pass: when
+    CMR publishes an earlier burst after the first scan, the first-burst
+    time and so the item id move, and adding it again would cache the pass
+    twice under two ids.
+    """
+    window = timedelta(minutes=PASS_WINDOW_MIN)
+    passes = list(existing)
+    by_track: dict[tuple[str, int], list[S1Pass]] = {}
+    for p in passes:
+        by_track.setdefault((p.platform, p.track), []).append(p)
+    for p in found:
+        same = by_track.setdefault((p.platform, p.track), [])
+        known = next(
+            (q for q in same if abs(q.datetime_utc - p.datetime_utc) <= window), None
+        )
+        if known is not None:
+            if known.item_id != p.item_id:
+                logger.warning(
+                    "%s is catalogued as %s (its first burst moved in CMR); kept",
+                    p.item_id,
+                    known.item_id,
+                )
+            continue
+        passes.append(p)
+        same.append(p)
+    return sorted(passes, key=lambda p: p.datetime_utc)
+
+
 def read_catalog(path: Path) -> list[S1Pass]:
     """The passes of a catalogue CSV written by write_catalog."""
     import csv
@@ -537,9 +594,13 @@ def read_catalog(path: Path) -> list[S1Pass]:
 
 
 def ensure_pass(s1_pass: S1Pass, session: requests.Session | None = None) -> PassBands:
-    """The pass from the cache, or read from ASF and cached."""
+    """The pass from the cache, or read from ASF and cached.
+
+    A cached read that lacks a burst the catalogue lists is read again, as
+    read_pass refuses to cache one.
+    """
     cached = load_pass(s1_pass.item_id)
-    if cached is not None:
+    if cached is not None and not missing_bursts(cached, s1_pass.granules):
         return cached
     bands = read_pass(s1_pass, session)
     save_pass(s1_pass.item_id, bands)

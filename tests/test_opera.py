@@ -2,6 +2,9 @@
 
 import csv
 import os
+import re
+import subprocess
+import sys
 from datetime import UTC, date, datetime
 
 import numpy as np
@@ -199,6 +202,39 @@ def test_unreadable_cache_is_deleted(s1_cache):
     assert not path.exists()
 
 
+def test_foreign_npz_is_refused_and_kept(s1_cache):
+    path = opera.cache_path("S1A_T041_20170101T123347")
+    path.parent.mkdir(parents=True)
+    vv = np.ones(WINDOW_SHAPE, dtype="float32")
+    with open(path, "wb") as handle:
+        np.savez_compressed(
+            handle, vv30=vv, vh30=vv, granulos=np.array(["g"]), prod=np.array(["p"])
+        )
+    with pytest.raises(opera.ForeignCache, match="granulos"):
+        opera.load_pass("S1A_T041_20170101T123347")
+    assert path.exists()
+
+
+def test_ensure_pass_rereads_a_cache_missing_catalogued_bursts(s1_cache, monkeypatch):
+    s1_pass = _pass("165504-IW3", "165505-IW3")
+    stale = PassBands(
+        vv30=np.ones(WINDOW_SHAPE, "float32"),
+        vh30=np.ones(WINDOW_SHAPE, "float32"),
+        granules=(_ur("165504-IW3", "20170104T004835"),),
+        produced=("20250924T224504",),
+    )
+    opera.save_pass(s1_pass.item_id, stale)
+    full = PassBands(
+        vv30=np.full(WINDOW_SHAPE, 2.0, "float32"),
+        vh30=np.full(WINDOW_SHAPE, 2.0, "float32"),
+        granules=s1_pass.granules,
+        produced=("20250924T224504", "20250924T224504"),
+    )
+    monkeypatch.setattr(opera, "read_pass", lambda p, session=None: full)
+    assert opera.ensure_pass(s1_pass).granules == s1_pass.granules
+    assert opera.load_pass(s1_pass.item_id).granules == s1_pass.granules
+
+
 def test_content_sha_depends_on_values_and_shape():
     assert opera.content_sha256(_bands(1.0)) != opera.content_sha256(_bands(2.0))
     small = PassBands(
@@ -214,6 +250,24 @@ def test_content_sha_depends_on_values_and_shape():
         produced=(),
     )
     assert opera.content_sha256(small) != opera.content_sha256(flat)
+
+
+def test_merge_catalog_keeps_rows_and_skips_a_re_keyed_pass():
+    old = opera.group_passes([_item("165505-IW3", "20170104T004837")])
+    later = opera.group_passes(
+        [
+            _item("165504-IW3", "20170104T004835"),
+            _item("165505-IW3", "20170104T004837"),
+            _item("165504-IW3", "20170116T004835"),
+        ]
+    )
+    merged = opera.merge_catalog(old, later)
+    assert [p.item_id for p in merged] == [
+        "S1A_T078_20170104T004837",
+        "S1A_T078_20170116T004835",
+    ]
+    assert merged[0] == old[0]
+    assert opera.merge_catalog(merged, later[1:]) == merged
 
 
 def test_catalog_round_trip(tmp_path):
@@ -262,7 +316,13 @@ def test_cli_catalog_and_fetch(tmp_path, monkeypatch, s1_cache):
         app, ["s1", "catalog", "--start", "2017-01-01", "--end", "2017-01-31"]
     )
     assert made.exit_code == 0, made.output
-    assert "1 passes (DESC 0, ASC 1)" in made.output
+    assert "1 new; 1 catalogued (DESC 0, ASC 1)" in made.output
+    monkeypatch.setattr(opera, "search_passes", lambda start, end: [])
+    narrower = runner.invoke(
+        app, ["s1", "catalog", "--start", "2017-02-01", "--end", "2017-02-02"]
+    )
+    assert "0 new; 1 catalogued" in narrower.output
+    monkeypatch.setattr(opera, "search_passes", lambda start, end: passes)
 
     monkeypatch.setattr(opera, "read_pass", lambda s1_pass, session=None: _bands())
     fetched = runner.invoke(app, ["s1", "fetch"])
@@ -270,3 +330,50 @@ def test_cli_catalog_and_fetch(tmp_path, monkeypatch, s1_cache):
     assert opera.load_pass(passes[0].item_id) is not None
     again = runner.invoke(app, ["s1", "fetch"])
     assert "1 cached, 0 to read" in again.output
+
+
+def test_s1_is_registered_when_run_as_module():
+    """``python -m smol_frontier.cli`` registers the s1 commands before ``app()``."""
+    result = subprocess.run(
+        [sys.executable, "-m", "smol_frontier.cli", "s1", "fetch", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--workers" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+
+
+def test_cli_fetch_interrupt_drops_queued_passes(tmp_path, monkeypatch, s1_cache):
+    import threading
+
+    from typer.testing import CliRunner
+
+    from smol_frontier.cli import app
+
+    monkeypatch.setattr(paths, "s1_dir", lambda: tmp_path / "s1out")
+    passes = opera.group_passes(
+        [
+            _item("165504-IW3", "20170104T004835"),
+            _item("165504-IW3", "20170116T004835"),
+            _item("165504-IW3", "20170128T004835"),
+        ]
+    )
+    opera.write_catalog(passes, tmp_path / "s1out" / "catalog.csv")
+    release = threading.Event()
+    calls = []
+
+    def read_pass(s1_pass, session=None):
+        calls.append(s1_pass.item_id)
+        if len(calls) == 1:
+            raise KeyboardInterrupt
+        release.wait(5)
+        return _bands()
+
+    monkeypatch.setattr(opera, "read_pass", read_pass)
+    timer = threading.Timer(0.5, release.set)
+    timer.start()
+    result = CliRunner().invoke(app, ["s1", "fetch", "--workers", "1"])
+    timer.cancel()
+    assert result.exit_code != 0
+    assert len(calls) < len(passes)

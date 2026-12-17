@@ -82,6 +82,11 @@ The pipeline in order, one line per stage:
   `README.txt`, `SHA256SUMS` to
   `outputs/analysis/logistic_2024/`; outside the contract except
   `growth_fit`, see `docs/method.md` §12)
+- Sentinel-1 path — OPERA RTC-S1 read directly (CMR + ASF), a separate
+  series, DESC medians and heatmap, a per-date viewer archive for endho's
+  digital twin (signed-in only, never the homepage) and `series_s1.csv` in
+  the download bundle; never feeds the optical path, `series.json` or
+  `latest.json`; PLANNED (#147, `docs/decisions.md` 25)
 - Frontier verification layer + agent — plugs in after the corrected
   figures (change comparison, seasonal baseline, claim levels);
   NOT BUILT YET.
@@ -184,7 +189,10 @@ The author's prior research and the SIH data are in Spanish:
   (m a.s.l.); estiaje = dry season; curva cota–área = stage–area curve;
   azolve = sedimentation; semáforo = traffic light;
   BUENA/DUDOSA/MALA = GOOD/DOUBTFUL/POOR; régimen LECHO/TURBIDEZ =
-  EXPOSED_BED/TURBIDITY; SIH = Sistema de Información Hidrológica
+  EXPOSED_BED/TURBIDITY; pasada = Sentinel-1 pass; órbita ASC/DESC =
+  ascending/descending orbit; uso_oficial = official_use;
+  ASC_TARDE = ASC_LATE; vaso lleno = full reservoir; SIN_COTA = no level
+  that day; SIH = Sistema de Información Hidrológica
   (CONAGUA), Mexico's national hydrometric information system.
 
 ## Dependencies

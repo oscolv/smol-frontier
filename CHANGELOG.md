@@ -10,6 +10,11 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-17
+
+Contract: schema 3.7.0, changed (new S1 viewer schemas; series.json and
+latest.json unchanged).
+
 ### Added
 
 - `smolf s1 catalog` and `smolf s1 fetch`: the OPERA RTC-S1 passes over the
@@ -23,6 +28,27 @@ rules in `docs/decisions.md`.
   the S1 cache only) and `smolf gate s1-identity` against the author's
   911-pass Sentinel-1 reference, added to `tests/reference/` under CC BY
   4.0 (#151).
+- `smolf s1 derive`: DESC-only annual and monthly n, median, p25 and p75 of
+  the corrected hectares and percent, and the presence-frequency heatmap
+  (GeoTIFF + PNG, 30 m effective resolution), from the newest complete S1
+  run, to `outputs/s1/derived/` (#152).
+- `smolf export s1-viewer`: the per-date Sentinel-1 viewer archive for
+  endho's digital twin (signed-in specialists only, never the homepage),
+  one folder per official DESC pass with a lossless `classified.webp` and
+  `figures.json` (the row's figures and flags, `optical_good_same_day`,
+  `effective_resolution_m` 30), `index.json`, `README.txt` and
+  `SHA256SUMS`; incremental across runs. Described by the new schemas
+  `s1_viewer_index` and `s1_viewer_figures` (contract 3.7.0) (#152).
+- `smolf export series-csv` adds `series_s1.csv` from the newest complete
+  S1 run, listed in `SHA256SUMS`, with a README/LEEME section: a proof of
+  concept for specialists that neither improves nor replaces the
+  Sentinel-2 figures. Without an S1 run the bundle is unchanged (#152).
+
+### Changed
+
+- `schema_version` 3.7.0 in `series.json`, `latest.json`, `publish.json`
+  and the download CSVs; no field changes, so no re-publish is needed
+  before exporting.
 
 ## [0.17.2] - 2026-12-17
 
@@ -384,7 +410,8 @@ Contract: schema 1.0.0, first release.
   gate against the author's reference series (CC BY 4.0).
 - `smolf publish`, the versioned data contract (#11).
 
-[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.17.2...HEAD
+[Unreleased]: https://github.com/oscolv/smol-frontier/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/oscolv/smol-frontier/compare/v0.17.2...v0.18.0
 [0.17.2]: https://github.com/oscolv/smol-frontier/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/oscolv/smol-frontier/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/oscolv/smol-frontier/compare/v0.16.0...v0.17.0

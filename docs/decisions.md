@@ -551,8 +551,8 @@ enforced in this repo. Anything not implemented yet says **planned**.
   the optical series, `series.json` or `latest.json`. Its outputs are a
   series, DESC-only medians and heatmap, a per-date viewer archive for
   endho's digital twin (signed-in specialists, never the homepage) and a
-  `series_s1.csv` in the download bundle. **Planned** (#147, stages
-  #148–#152).
+  `series_s1.csv` in the download bundle. Built in smolf 0.18.0 (#147,
+  stages #148–#152).
 - **What it is:** a proof of concept for specialists, and a mature
   product for what it measures. Its figures neither improve nor replace
   the Sentinel-2 figures. On a date with a GOOD optical scene the optical
@@ -632,5 +632,20 @@ enforced in this repo. Anything not implemented yet says **planned**.
   (`S1Settings` in `config.py`, kept out of `Settings` so the optical
   config hash does not move), the S1 series (`s1/series.py`, `smolf s1
   series build`) and its identity gate (`s1/gate.py`, `smolf gate
-  s1-identity`, reference extract in `tests/reference/`); planned:
-  `smolf s1 derive`, `smolf export s1-viewer`.
+  s1-identity`, reference extract in `tests/reference/`), the DESC
+  medians and presence heatmap (`s1/derived.py`, `smolf s1 derive`), the
+  viewer archive (`publish/s1_viewer_export.py`, `smolf export
+  s1-viewer`, schemas `s1_viewer_index` and `s1_viewer_figures`) and
+  `series_s1.csv` in the download bundle (`publish/export.py`); the
+  class maps both rebuild from the S1 cache live in `s1/maps.py`.
+- **Derived products and viewer (#152):** the medians and the heatmap
+  use the passes the official figure comes from: DESC, with data, the
+  bed correction applied and no `PARTIAL_COVERAGE` (460 of the 911
+  reference passes, all official ones). The viewer has one folder per
+  official pass; `optical_good_same_day` reads the GOOD scenes of the
+  latest verified optical publish and is null after its last date, so
+  a pass newer than the publish never claims there was no optical scene.
+  A series row keeps figures, not maps: each map is re-classified from
+  the cache (deterministic) and refused unless it reproduces the row's
+  raw and removed hectares, which keeps the archive from storing a second
+  copy of every class map.

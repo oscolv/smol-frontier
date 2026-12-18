@@ -89,9 +89,13 @@ The pipeline in order, one line per stage:
   `latest.json`; catalogue + read + cache (`sources/opera.py`, `smolf s1
   catalog`, `smolf s1 fetch`), classifier (`classify/s1.py`, `smolf s1
   classify`), series and identity gate (`s1/series.py`, `s1/gate.py`,
-  `smolf s1 series build`, `smolf gate s1-identity`) built, the rest
-  PLANNED (#147,
-  `docs/decisions.md` 25)
+  `smolf s1 series build`, `smolf gate s1-identity`), class maps rebuilt
+  from the cache (`s1/maps.py`), DESC medians + heatmap (`s1/derived.py`,
+  `smolf s1 derive`, to `outputs/s1/derived/`), viewer archive
+  (`publish/s1_viewer_export.py`, `smolf export s1-viewer`, to
+  `outputs/s1/viewer/`; schemas `s1_viewer_index` and
+  `s1_viewer_figures`, contract 3.7.0) and `series_s1.csv` in `export
+  series-csv` (#147, `docs/decisions.md` 25)
 - Frontier verification layer + agent — plugs in after the corrected
   figures (change comparison, seasonal baseline, claim levels);
   NOT BUILT YET.

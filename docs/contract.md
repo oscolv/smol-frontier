@@ -1,8 +1,10 @@
-# Publish contract (`schema_version` 3.6.0)
+# Publish contract (`schema_version` 3.7.0)
 
 What `smolf publish` writes and what a downstream consumer may rely on.
 The JSON Schemas packaged with smolf (`src/smol_frontier/schemas/`:
-`latest.schema.json`, `series.schema.json`, `publish.schema.json`, JSON
+`latest.schema.json`, `series.schema.json`, `publish.schema.json`, and
+since 3.7.0 `s1_viewer_index.schema.json` and
+`s1_viewer_figures.schema.json` for the Sentinel-1 viewer archive, JSON
 Schema draft 2020-12) are the source of truth; this document explains
 them field by field. `tests/test_contract_doc.py` fails if a schema
 property is missing here.
@@ -194,7 +196,7 @@ or DOUBTFUL), with every per-scene field above at the top level, plus:
 
 | Field | Type | Unit | Null | Meaning |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | — | no | Contract version; smolf writes exactly `3.7.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | — | no | smolf version that wrote the file (`0.10.0` for this release). |
 | `newest_acquisition` | object | — | no | Newest scene of the run of any quality (never an error scene). It may be POOR and newer than the scene above: "a newer scene exists but was unusable". |
 | `newest_acquisition.date` | string `YYYY-MM-DD` | — | no | Its acquisition date. |
@@ -301,7 +303,7 @@ not expressible in JSON Schema and is enforced by smolf's tests.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.7.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -500,7 +502,7 @@ window is this band; F1 also continues the curve and band to 2025-03-15
 and draws the scenes around the window, which this block does not
 carry.
 
-Quality flags (degrading/informational) are not part of 3.6.0.
+Optical quality flags (degrading/informational) are not part of 3.7.0.
 
 ## `publish.json`
 
@@ -509,7 +511,7 @@ and never lists itself.
 
 | Field | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.6.0`, the schema accepts any `3.x.y` (no trailing newline). |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.7.0`, the schema accepts any `3.x.y` (no trailing newline). |
 | `smolf_version` | string | no | smolf version that wrote the file. |
 | `run_id` | string | no | Series run. |
 | `series_sha256` | string, 64 hex | no | sha256 of the run's `series.csv`. |
@@ -594,6 +596,114 @@ one of a same-month scene. All of them:
   never a figure.
 - **Licence:** Sentinel-2 data are free to publish under the Copernicus
   licence with attribution; show `image.attribution` with the photo.
+
+## S1 viewer archive (digital twin only)
+
+Since 3.7.0. `smolf export s1-viewer` writes a per-date Sentinel-1
+archive for endho's digital twin, the section of the site behind a
+sign-in, for specialists. It never feeds the homepage, `series.json` or
+`latest.json`, which carry no Sentinel-1 figure (docs/decisions.md 25).
+Sentinel-1 is a proof of concept: its figures neither improve nor
+replace the Sentinel-2 figures. Precedence: a GOOD Sentinel-2 scene over
+Sentinel-1 DESC; ASC passes are never shown. The effective resolution is
+30 m (OPERA RTC-S1), although the map has 10 m pixels.
+
+```sh
+uv run smolf export s1-viewer [--run <S1 run dir>] [--from <publish dir>] [--out <dir>] [--workers N]
+```
+
+Defaults: the newest complete S1 catalogue run, else the newest reference
+run (`outputs/s1/series/`; `smolf gate s1-identity` defaults to the newest
+reference run instead), the optical
+publish `outputs/publish/` (verified like `export series-csv`, read only
+for `optical_good_same_day`) and `outputs/s1/viewer/`; with
+`SMOLF_DATA_DIR` set they move under it. The archive is a separate
+directory, never written into the publish directory and never listed in
+`publish.json`. It holds:
+
+```text
+index.json
+README.txt
+SHA256SUMS
+<date>_<item_id>/classified.webp
+<date>_<item_id>/figures.json
+```
+
+One folder per official pass (`official_use` true: DESC with data) of
+the S1 run; ASC passes never get one. There is no radar backscatter
+image. `classified.webp` is the pass's class map warped to EPSG:3857
+(nearest), lossless RGBA WebP, in the published map's colours: transparent
+no data, water (1), hyacinth (2, the dense-hyacinth colour) and hyacinth
+removed by the exposed-bed correction (5). It is rebuilt from the S1
+cache and refused unless it reproduces the row's raw and removed
+hectares and decodes back to its classes. `README.txt` states the
+precedence, the proof-of-concept status and the 30 m resolution.
+`SHA256SUMS` covers every other file. `index.json` and every
+`figures.json` validate against their schemas before anything is
+written; both are canonical JSON (sorted keys, 2-space indent, trailing
+newline).
+
+Incremental: a `classified.webp` of the previous export is kept when the
+previous `index.json` has the same `smolf_version`, `s1_config_hash` and
+`config_hash`, the file still hashes to its entry and its `map_key` is
+unchanged; `figures.json` is always rebuilt from the row.
+
+### `index.json` (`s1_viewer_index.schema.json`)
+
+| Field | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.7.0`. |
+| `smolf_version` | string | no | smolf version that wrote the archive. |
+| `s1_config_hash` | string, 64 hex | no | sha256 of the S1 settings and rule label. |
+| `config_hash` | string, 64 hex | no | sha256 of the optical settings the bed correction reads. |
+| `run_id` | string | no | S1 series run. |
+| `series_sha256` | string, 64 hex | no | sha256 of the run's `series_s1.csv` (the S1 series id). |
+| `effective_resolution_m` | integer `30` | no | Effective resolution of every map, m. |
+| `precedence` | string | no | The reading rule: GOOD Sentinel-2 over S1 DESC; ASC never shown. |
+| `optical` | object | no | The optical publish read: `optical.run_id`, `optical.series_json_sha256` and `optical.last_date`, its last scene date. |
+| `passes` | array | no | One entry per folder, sorted by time. |
+| `passes[].date` | string `YYYY-MM-DD` | no | UTC date of the pass. |
+| `passes[].item_id` | string | no | OPERA pass id, `S1X_T041_YYYYMMDDTHHMMSS`. |
+| `passes[].folder` | string | no | `<date>_<item_id>`. |
+| `passes[].map_key` | string, 64 hex | no | sha256 of what the map is drawn from: the pass content sha256, the reservoir polygon, flood map and curve hashes, and the row's raw hectares, bed flag, level, margin and removed hectares. |
+| `passes[].optical_good_same_day` | boolean | yes | As in `figures.json`. |
+| `passes[].files` | object | no | sha256 of `classified.webp` and `figures.json`. |
+
+### `figures.json` (`s1_viewer_figures.schema.json`)
+
+The pass's `series_s1.csv` row verbatim (hectares and levels to 2
+decimals, fractions to 3), plus:
+
+| Field | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | string `3.x.y` | no | Contract version; smolf writes exactly `3.7.0`. |
+| `date`, `datetime_utc` | string | no | UTC date and time of the pass's first burst. |
+| `orbit` | `DESC` | no | Only the official orbit is exported. |
+| `item_id` | string | no | OPERA pass id. |
+| `hyacinth_raw_ha`, `pct_reservoir_raw` | number | no | Hyacinth before the exposed-bed correction, ha and % of the reservoir. |
+| `valid_frac` | number | yes | Share of the reservoir with radar data. |
+| `threshold_db` | number | yes | VH threshold (dB) the pass was classified with. |
+| `level_regime` | `EXPOSED_BED`, `FULL`, `NO_LEVEL` | no | Level regime that picked the threshold. |
+| `bed_applied` | boolean | no | Whether the exposed-bed correction was applied. |
+| `bed_reason` | string | no | Why it was not applied; empty when it was. |
+| `level_m`, `margin_m` | number | yes | SIH level of the UTC date and level plus margin, m a.s.l. |
+| `expected_bed_ha`, `removed_ha` | number | yes | Staged bed above the level and hyacinth removed on it, ha. |
+| `hyacinth_corrected_ha`, `pct_reservoir_corrected` | number | yes | Hyacinth after the correction, ha and %; null when not applied. |
+| `bed_regime` | `EXPOSED_BED`, `FULL`, `NO_LEVEL` | no | Regime of the applied correction's expected bed. |
+| `official_use` | `true` | no | Always true in the archive. |
+| `sha256` | string, 64 hex | no | Content sha256 of the cached pass (VV and VH at 30 m). |
+| `flags` | array of strings | no | Quality flags of the pass: `PARTIAL_COVERAGE`, `RATIO_COHERENCE_LOW`, `RATIO_HYACINTH_ANOMALOUS`, `ASC_FULL_RESERVOIR`, `REGIME_LIMIT`, `REGIME_NO_LEVEL`, `ASC_LATE`, `DESC_DRY_LARGE`, `DESC_MAT_HIGH` (docs/method.md 13). |
+| `run_id`, `series_sha256` | string | no | As in `index.json`. |
+| `bounds` | `[[south, west], [north, east]]` | no | EPSG:4326 bounds of `classified.webp`, 6 decimals. |
+| `effective_resolution_m` | integer `30` | no | Effective resolution of the map, m. |
+| `optical_good_same_day` | boolean | yes | True when the optical publish has a GOOD Sentinel-2 scene on this UTC date, whose figure then takes precedence; null after `optical.last_date`, where no optical scene was looked at. |
+| `reservoir_ha` | number | no | Reservoir area the percentages divide by, ha. |
+
+Refusals (exit 2, nothing written, the previous archive kept): no
+complete S1 run, an optical publish that does not verify, a pass missing
+from the S1 cache or hashing differently from its row, a map that does
+not reproduce its row, and an `--out` inside the publish directory or
+holding files the export does not own.
 
 ## Determinism and integrity
 
@@ -792,6 +902,15 @@ one of a same-month scene. All of them:
     and the `publish.json` schema are unchanged. After upgrading, re-run
     `smolf publish` before exporting (an older 3.5.0 publish is refused
     for the missing `growth_curve`).
+  - `schema_version` 3.7.0 — smolf `v0.18.0` (minor; issue #152, spec
+    #147): two new schemas, `s1_viewer_index.schema.json` and
+    `s1_viewer_figures.schema.json`, describe the Sentinel-1 viewer
+    archive of `smolf export s1-viewer` (see "S1 viewer archive"), for
+    endho's digital twin behind sign-in only. No field of `series.json`,
+    `latest.json` or `publish.json` changes; only their
+    `schema_version` value moves to 3.7.0, as does the `schema_version`
+    column of the download CSVs. A consumer pinned to 3.6 keeps
+    validating them, and no re-publish is needed before exporting.
 - A fix that makes smolf honour a rule the contract already relied on,
   with no field, type, path or rendering change, keeps `schema_version`.
   smolf `v0.17.1` (`schema_version` stays 3.6.0) is one: Earth Search
@@ -807,13 +926,15 @@ one of a same-month scene. All of them:
   required field optional, or adding a required field (exceptions, 3.3.0,
   3.4.0, 3.5.0 and 3.6.0: a new required field that older minor schemas ignore
   as an additional property).
-- **Additive (minor `schema_version`):** adding an optional field, or
+- **Additive (minor `schema_version`):** adding an optional field,
   changing how a published photo is rendered (stretch, gamma, clipping)
-  while every field, type and path stays the same. Nothing else is minor.
+  while every field, type and path stays the same, or adding a schema for
+  a new output that no existing file refers to (3.7.0: the S1 viewer
+  archive). Nothing else is minor.
 - Each schema's `$id` is a stable, unversioned identifier ending in
   `<name>.schema.json`; the version lives only in `schema_version`.
   Schemas are not copied into the output directory.
-- Consumers should pin a smolf tag, take the three schemas from that tag
+- Consumers should pin a smolf tag, take the schemas they need from that tag
   and validate every file with them before use. Those schemas accept any
   `3.x.y`, so a later minor release keeps validating and a new major
   release is rejected until the consumer moves to its tag.

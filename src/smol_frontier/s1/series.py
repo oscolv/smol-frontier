@@ -44,10 +44,15 @@ __all__ = [
     "is_complete",
     "latest_run_dir",
     "pass_row",
+    "product_run_dir",
+    "read_run",
+    "run_source",
     "s1_config_hash",
 ]
 
 SERIES_CSV = "series_s1.csv"
+SOURCE_CATALOGUE = "catalogue"
+SOURCE_REFERENCE = "reference"
 MANIFEST = "manifest.json"
 
 COLUMNS = (
@@ -192,22 +197,81 @@ def _process(s1_pass: S1Pass) -> dict[str, object]:
 
 
 def is_complete(run_dir: Path) -> bool:
-    """True when the run's manifest says complete and its series CSV exists."""
-    manifest = run_dir / MANIFEST
-    return (
-        manifest.exists()
-        and json.loads(manifest.read_text())["status"] == "complete"
-        and (run_dir / SERIES_CSV).exists()
-    )
+    """True when the run's manifest says complete and its series CSV exists.
+
+    WHY False on a missing or unreadable manifest: latest_run_dir scans
+    every run, so one damaged run must not hide the others (or crash the
+    products and the bundle that look for the newest).
+    """
+    try:
+        manifest = json.loads((run_dir / MANIFEST).read_text())
+        return manifest["status"] == "complete" and (run_dir / SERIES_CSV).exists()
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
-def latest_run_dir(root: Path | None = None) -> Path | None:
-    """The newest complete S1 run directory, or None."""
+def read_run(run_dir: Path) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """(manifest, rows) of a complete run, rows typed and in CSV order.
+
+    Refuses an incomplete run and a series_s1.csv that no longer hashes to
+    its manifest, so every reader works on the identified series.
+    """
+    csv_path = run_dir / SERIES_CSV
+    # WHY: a damaged run, or one copied without its pass records, is a
+    #   refusal for every reader (exit 2), never a traceback.
+    try:
+        if not is_complete(run_dir):
+            raise S1RunRefused(f"{run_dir} is not a complete S1 run")
+        manifest = json.loads((run_dir / MANIFEST).read_text())
+        if sha256_file(csv_path) != manifest["series_sha256"]:
+            raise S1RunRefused(f"{csv_path} does not hash to its manifest")
+        with csv_path.open(newline="", encoding="utf-8") as handle:
+            ids = [line["item_id"] for line in csv.DictReader(handle)]
+        records = run_dir / "passes"
+        rows = [
+            json.loads((records / f"{item_id}.json").read_text()) for item_id in ids
+        ]
+        data = csv_path.read_bytes()
+        if _csv_bytes(rows) != data:
+            raise S1RunRefused(f"the pass records of {run_dir} differ from its CSV")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise S1RunRefused(f"{run_dir} cannot be read: {exc}") from exc
+    return manifest, rows
+
+
+def run_source(run_dir: Path) -> str:
+    """ "catalogue" or "reference": what the run was built from.
+
+    Runs written before the field existed were reference builds.
+    """
+    manifest = json.loads((run_dir / MANIFEST).read_text())
+    return str(manifest.get("source", SOURCE_REFERENCE))
+
+
+def latest_run_dir(root: Path | None = None, source: str | None = None) -> Path | None:
+    """The newest complete S1 run directory (of one source), or None."""
     base = root or paths.s1_dir() / "series"
     if not base.exists():
         return None
-    done = [d for d in sorted(base.iterdir()) if is_complete(d)]
+    done = [
+        d
+        for d in sorted(base.iterdir())
+        if is_complete(d) and (source is None or run_source(d) == source)
+    ]
     return done[-1] if done else None
+
+
+def product_run_dir(root: Path | None = None) -> Path | None:
+    """The run the products (derive, viewer, downloads) read by default.
+
+    WHY: a reference build exists to re-gate; rebuilding it must not swap
+    the served series for the frozen 911 passes. The newest catalogue run
+    wins; the newest reference run serves only while no catalogue run
+    exists (the catalogue cannot be fetched).
+    """
+    return latest_run_dir(root, SOURCE_CATALOGUE) or latest_run_dir(
+        root, SOURCE_REFERENCE
+    )
 
 
 def build_s1_run(
@@ -219,6 +283,7 @@ def build_s1_run(
     output_root: Path | None = None,
     progress: Callable[[str], None] | None = None,
     process_fn: Callable[[S1Pass], dict[str, object]] = _process,
+    source: str = SOURCE_CATALOGUE,
 ) -> Path:
     """Classify every pass into a run directory; returns it.
 
@@ -282,6 +347,7 @@ def build_s1_run(
         "finished_utc": None,
         "fingerprint": fingerprint,
         "requested": len(passes),
+        "source": source,
         "series_csv": SERIES_CSV,
         "series_sha256": None,
     }

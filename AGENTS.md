@@ -87,8 +87,10 @@ The pipeline in order, one line per stage:
   digital twin (signed-in only, never the homepage) and `series_s1.csv` in
   the download bundle; never feeds the optical path, `series.json` or
   `latest.json`; catalogue + read + cache (`sources/opera.py`, `smolf s1
-  catalog`, `smolf s1 fetch`) and classifier (`classify/s1.py`, `smolf s1
-  classify`) built, the rest PLANNED (#147,
+  catalog`, `smolf s1 fetch`), classifier (`classify/s1.py`, `smolf s1
+  classify`), series and identity gate (`s1/series.py`, `s1/gate.py`,
+  `smolf s1 series build`, `smolf gate s1-identity`) built, the rest
+  PLANNED (#147,
   `docs/decisions.md` 25)
 - Frontier verification layer + agent — plugs in after the corrected
   figures (change comparison, seasonal baseline, claim levels);
@@ -110,11 +112,13 @@ Method and design rules live in `docs/method.md` and `docs/decisions.md`.
 - `tests/reference/` — the author's reference series (CC BY 4.0):
   `…_v2026-11-19.csv` (468 scenes, with the haze rescue; the identity
   gate's reference) and `…_v2026-10-22.csv` (465 scenes, the rescue-off
-  baseline for `smolf gate identity --baseline`), plus `gate_scenes.csv`.
+  baseline for `smolf gate identity --baseline`), plus `gate_scenes.csv`;
+  and `s1_serie_sar_…_v2026-12-17.csv` (911 Sentinel-1 passes, the
+  `smolf gate s1-identity` reference).
 - `$SMOLF_DATA_DIR/` — when set (read at call time by `paths.py`), holds
   every write instead: `cache/`, `outputs/…` (same subfolders as above,
-  `outputs/downloads/`, `outputs/maps/`, `outputs/viewer/` and
-  `outputs/analysis/` included) and
+  `outputs/downloads/`, `outputs/maps/`, `outputs/viewer/`,
+  `outputs/analysis/` and `outputs/s1/` included) and
   `hydro/ENDHD.csv[.json]` (the refreshed SIH record; readers fall back to
   the committed copy until it exists). Other inputs stay in the checkout.
 

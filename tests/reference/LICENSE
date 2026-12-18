@@ -13,6 +13,15 @@ prior Sentinel-2 classification series for Endho Reservoir:
   haze). The identity gate's reference.
 - gate_scenes.csv — the fixed 30-scene identity-gate sample drawn from it.
 
+and of the author's Sentinel-1 (OPERA RTC-S1) series:
+
+- s1_serie_sar_2017-01-01_2026-12-14_v2026-12-17.csv — 911 passes of
+  relative orbits 41 (DESC) and 78 (ASC), 2017-01-01 to 2026-12-14, 460
+  official; raw and bed-corrected hyacinth, official use, flags, the
+  alternative-regime area, threshold, level regime and the frozen OPERA
+  granules and content sha256 of each pass. The S1 identity gate's
+  reference. Column names and flag codes are the author's (Spanish).
+
 (C) 2026 Oscar Olvera Neria. Released under the Creative Commons
 Attribution 4.0 International license (CC BY 4.0):
 

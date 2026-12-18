@@ -624,7 +624,13 @@ enforced in this repo. Anything not implemented yet says **planned**.
   alternative-regime hectares, `official_use` and flags on 911 of 911.
   The corrected hectares differ on 57 passes by at most 0.02 ha (the
   float64 bed comparison above): that is the corrected tolerance.
+  `smolf gate s1-identity` (#151) gates the first group, plus granules
+  and content sha256, on all 911 reference passes and only reports the
+  corrected differences; the first frontier series built from the
+  reference's passes passed it 911/911 (series sha256 `ce1a21b8…`).
 - **Where in this repo:** `sources/opera.py`, `classify/s1.py`
   (`S1Settings` in `config.py`, kept out of `Settings` so the optical
-  config hash does not move); planned: the S1 series and `smolf gate s1-identity`, `smolf export s1-viewer`,
-  `docs/provenance.md`.
+  config hash does not move), the S1 series (`s1/series.py`, `smolf s1
+  series build`) and its identity gate (`s1/gate.py`, `smolf gate
+  s1-identity`, reference extract in `tests/reference/`); planned:
+  `smolf s1 derive`, `smolf export s1-viewer`.

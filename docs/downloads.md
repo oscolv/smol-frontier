@@ -49,8 +49,11 @@ and `latest.json`), the committed AOI polygon for the outline zip, and
 for the hydrology zip the committed `data/hydro/` inputs and the SIH
 level record (`paths.levels_read_path()`: the refreshed copy under
 `$SMOLF_DATA_DIR/hydro/` when it exists, else the committed one). It
-makes no network call and reads no scene cache or run directory. On
-success it prints `exported: <dir>` on stdout.
+makes no network call and reads no scene cache or optical run directory.
+When a complete Sentinel-1 series run exists (`outputs/s1/series/`, the
+newest one), it also copies that run's `series_s1.csv`, refused (exit 2)
+when the CSV no longer hashes to its manifest. On success it prints
+`exported: <dir>` on stdout.
 
 ## Files
 
@@ -63,7 +66,8 @@ README.txt           licence, disclaimer, citation, sources, provenance, column 
 LEEME.txt            the same in Spanish (prevails if the two differ)
 reservoir_outline.zip  the reservoir polygon (vaso) as a zipped shapefile
 hydro_inputs.zip     the exposed-bed correction's hydrology inputs
-SHA256SUMS           sha256 of the six files above
+series_s1.csv        the Sentinel-1 series, only when a complete S1 run exists
+SHA256SUMS           sha256 of every file above
 ```
 
 - `series.csv` keeps POOR scenes, with their figure cells empty, so the
@@ -82,8 +86,19 @@ SHA256SUMS           sha256 of the six files above
   prevails if they differ. Its licence section links Creative Commons'
   official Spanish deed and legal code instead of translating them.
 
-The same publish always gives byte-identical files: no wall clock is
-read (the README's copyright year is the latest scene's year).
+- `series_s1.csv` (since smolf 0.18.0) is the newest complete S1 series
+  run's CSV byte for byte (its sha256 is the S1 series id): one row per
+  OPERA RTC-S1 pass, DESC and ASC, with `official_use`; columns as in
+  docs/method.md 13. README.txt and LEEME.txt then gain a ninth section,
+  "Sentinel-1 series (proof of concept)" / "Serie Sentinel-1 (prueba de
+  concepto)", with the run id and sha256: a proof of concept for
+  specialists whose figures neither improve nor replace the Sentinel-2
+  ones, 30 m effective resolution, DESC the official orbit and ASC rows
+  kept for research. Without an S1 run the bundle is the seven files of
+  earlier releases, byte for byte.
+
+The same publish (and S1 run) always gives byte-identical files: no wall
+clock is read (the README's copyright year is the latest scene's year).
 
 ### Reservoir outline
 
@@ -544,6 +559,37 @@ per-class hectares, class 5 against `removed_ha`, classes against
 failure refuses (exit 2), and the previous archive is left as it was.
 The out-dir rules are those of `export maps`, with scene folders
 allowed when they hold only the three scene files.
+
+## Sentinel-1 DESC medians and heatmap (`smolf s1 derive`)
+
+DESC-only figures of the newest complete S1 series run (issue #152),
+outside the contract like the other exports. The per-date S1 viewer
+archive is inside it (docs/contract.md, "S1 viewer archive").
+
+```sh
+uv run smolf s1 derive [--run <S1 run dir>] [--out <dir>] [--workers N]
+```
+
+Default output `outputs/s1/derived/` (under `SMOLF_DATA_DIR` when set),
+replaced as a whole:
+
+```text
+desc_annual.csv          per year: n_passes, median, p25, p75 (ha and %)
+desc_monthly.csv         the same per calendar month (YYYY-MM), months with passes only
+presence_frequency.tif   band 1 share of valid passes with hyacinth, band 2 valid passes
+presence_frequency.png   band 1 coloured (YlGnBu), transparent where NaN
+README.txt               selection, definitions, 30 m effective resolution
+SHA256SUMS               sha256 of every file above
+```
+
+The passes are DESC, with data, the exposed-bed correction applied and
+no `PARTIAL_COVERAGE`. Both CSVs start with `run_id` and `series_sha256`;
+percentiles are linear. The GeoTIFF is float32 on the flood map's 10 m
+grid (EPSG:32614), NaN outside the reservoir or where no pass had data,
+tagged `effective_resolution_m=30`. Its maps are re-classified from the S1
+cache (about 95 s for 460 passes with 4 workers, measured 2026-12-17),
+and each must reproduce its row's raw and removed hectares; a missing
+pass or a mismatch refuses (exit 2) and writes nothing.
 
 ## Research outputs (`smolf analysis logistic`)
 

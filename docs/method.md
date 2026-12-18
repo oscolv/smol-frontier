@@ -724,3 +724,58 @@ profile crossings and open sides, the Jacobian term),
 `tests/test_analysis_outputs.py` (determinism, figures),
 `tests/test_analysis_cli.py` (exit codes); `tests/test_publish.py`
 (`growth_fit`, `growth_curve`).
+
+## 13. Sentinel-1 path (`sources/opera.py`, `classify/s1.py`, `s1/`)
+
+A separate path for endho's digital twin (docs/decisions.md 25). It never
+feeds `classify()`, the optical series, `series.json` or `latest.json`.
+It is a proof of concept for specialists: its figures neither improve
+nor replace the Sentinel-2 figures, and on a date with a GOOD optical
+scene the optical figure takes precedence. The effective resolution is
+OPERA RTC-S1's 30 m throughout, although maps are drawn on 10 m pixels.
+
+- **Catalogue and cache** (`smolf s1 catalog`, `smolf s1 fetch`): NASA
+  CMR lists the OPERA RTC-S1 bursts over a fixed box; bursts of one
+  platform and track within 10 min form a pass (track 41 DESC, 78 ASC).
+  VV and VH are read from ASF onto a fixed 30 m window and cached as one
+  npz per pass with its granules and a content sha256; a pass missing a
+  catalogued burst is never cached.
+- **Classifier** (`smolf s1 classify`): Lee 3×3 at 30 m (ENL 3.74),
+  nearest neighbour onto the flood map's 10 m grid, the reservoir mask,
+  hyacinth where VH (dB) exceeds the threshold of the pass's orbit and
+  level regime (EXPOSED_BED when the day's expected bed exceeds 50 ha,
+  FULL otherwise, NO_LEVEL without a level), a 25-pixel MMU, then
+  `correct_bed` unchanged. Every threshold is in `S1Settings`
+  (`config.py`). Flags: `PARTIAL_COVERAGE` (valid fraction below 0.95),
+  `RATIO_COHERENCE_LOW` and `RATIO_HYACINTH_ANOMALOUS` (VV−VH checks),
+  `ASC_FULL_RESERVOIR`, `REGIME_LIMIT` (expected bed 30–70 ha, with the
+  other regime's raw hectares in `alt_hyacinth_raw_ha`),
+  `REGIME_NO_LEVEL`, `ASC_LATE` (every ASC pass), `DESC_DRY_LARGE`
+  (corrected over 300 ha in EXPOSED_BED) and `DESC_MAT_HIGH` (corrected
+  over 700 ha with a full reservoir). `official_use` is true for DESC
+  passes with data.
+- **Series and gate** (`smolf s1 series build`, `smolf gate
+  s1-identity`): one row per pass in `series_s1.csv` (columns in
+  `s1/series.py` `COLUMNS`: the raw and corrected hectares and percent,
+  the classifier's diagnostics, the bed fields of the optical series,
+  regime, flags, `official_use`, granules and sha256), resumable and
+  identified by the CSV's sha256; the gate requires the author's 911
+  passes raw figure for raw figure.
+- **DESC medians and heatmap** (`smolf s1 derive`, `s1/derived.py`):
+  over DESC passes with data, the bed correction applied and full
+  coverage, `desc_annual.csv` and `desc_monthly.csv` give n, the
+  median and the 25th and 75th percentiles (linear interpolation) of the
+  corrected hectares and percent per year and per calendar month (months
+  with passes only). `presence_frequency.tif` (and its PNG) gives, per
+  10 m pixel, the share of those passes with data that show hyacinth
+  after the correction (removed bed counts as data, not hyacinth), and
+  the number of passes with data. The class maps are re-classified from
+  the cache and must reproduce each row's raw and removed hectares
+  (`s1/maps.py`). Written to `outputs/s1/derived/` with `README.txt`
+  and `SHA256SUMS`; outside the contract.
+- **Viewer archive** (`smolf export s1-viewer`): one folder per
+  official pass with `classified.webp` and `figures.json`; inside the
+  contract since 3.7.0 (docs/contract.md, "S1 viewer archive").
+- **Download bundle**: `smolf export series-csv` ships the newest
+  complete run's `series_s1.csv` as built, with a README/LEEME section
+  (docs/downloads.md).

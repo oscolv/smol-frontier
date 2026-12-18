@@ -50,9 +50,12 @@ for the hydrology zip the committed `data/hydro/` inputs and the SIH
 level record (`paths.levels_read_path()`: the refreshed copy under
 `$SMOLF_DATA_DIR/hydro/` when it exists, else the committed one). It
 makes no network call and reads no scene cache or optical run directory.
-When a complete Sentinel-1 series run exists (`outputs/s1/series/`, the
-newest one), it also copies that run's `series_s1.csv`, refused (exit 2)
-when the CSV no longer hashes to its manifest. On success it prints
+When a complete Sentinel-1 series run exists (`outputs/s1/series/`: the
+newest catalogue build, else the newest `--reference` build), it also
+copies that run's `series_s1.csv`. An S1 run that does not verify (a CSV
+that no longer hashes to its manifest, a missing pass record) never blocks
+the optical files: the bundle is written without `series_s1.csv` and a
+warning on stderr says why. On success it prints
 `exported: <dir>` on stdout.
 
 ## Files
@@ -569,6 +572,9 @@ archive is inside it (docs/contract.md, "S1 viewer archive").
 ```sh
 uv run smolf s1 derive [--run <S1 run dir>] [--out <dir>] [--workers N]
 ```
+
+The default run is the one the viewer and the bundle use: the newest
+complete catalogue build, else the newest `--reference` build.
 
 Default output `outputs/s1/derived/` (under `SMOLF_DATA_DIR` when set),
 replaced as a whole:

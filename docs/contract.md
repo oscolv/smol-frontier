@@ -612,7 +612,9 @@ Sentinel-1 DESC; ASC passes are never shown. The effective resolution is
 uv run smolf export s1-viewer [--run <S1 run dir>] [--from <publish dir>] [--out <dir>] [--workers N]
 ```
 
-Defaults: the newest complete S1 run (`outputs/s1/series/`), the optical
+Defaults: the newest complete S1 catalogue run, else the newest reference
+run (`outputs/s1/series/`; `smolf gate s1-identity` defaults to the newest
+reference run instead), the optical
 publish `outputs/publish/` (verified like `export series-csv`, read only
 for `optical_good_same_day`) and `outputs/s1/viewer/`; with
 `SMOLF_DATA_DIR` set they move under it. The archive is a separate

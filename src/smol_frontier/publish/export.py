@@ -25,6 +25,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import shutil
 import tempfile
 import textwrap
@@ -52,6 +53,8 @@ from smol_frontier.publish.writer import (
     _swap_in,
 )
 from smol_frontier.s1 import series as s1_series
+
+logger = logging.getLogger(__name__)
 
 # WHY: the Sentinel-1 series, copied byte for byte from the newest complete
 #   S1 run when there is one (docs/decisions.md 25); its sha256 is the S1
@@ -1179,21 +1182,27 @@ def write_export(
 
 
 def _latest_s1_series() -> S1Series | None:
-    """The newest complete S1 run's series, verified, or None without one."""
+    """The products' S1 run series, verified, or None.
+
+    WHY None, not a refusal, when the S1 run does not verify: the bundle's
+    optical files must never wait on the Sentinel-1 proof of concept
+    (docs/decisions.md 25). The bundle then ships without series_s1.csv
+    and a warning names why.
+    """
     try:
-        run = s1_series.latest_run_dir()
+        run = s1_series.product_run_dir()
         if run is None:
             return None
         manifest, rows = s1_series.read_run(run)
         data = (run / s1_series.SERIES_CSV).read_bytes()
-    except s1_series.S1RunRefused as exc:
-        raise PublishRefused(str(exc)) from exc
-    except (OSError, ValueError, KeyError) as exc:
-        raise PublishRefused(f"the newest S1 run cannot be read: {exc}") from exc
-    # WHY again: the CSV is read a second time; ship only the verified bytes.
-    if hashlib.sha256(data).hexdigest() != manifest["series_sha256"]:
-        msg = f"{run / s1_series.SERIES_CSV} changed while it was exported"
-        raise PublishRefused(msg)
+        # The CSV is read a second time; ship only the verified bytes.
+        if hashlib.sha256(data).hexdigest() != manifest["series_sha256"]:
+            raise s1_series.S1RunRefused(
+                f"{run / s1_series.SERIES_CSV} changed while it was exported"
+            )
+    except (s1_series.S1RunRefused, OSError, ValueError, KeyError) as exc:
+        logger.warning("series_s1.csv left out of the bundle: %s", exc)
+        return None
     return S1Series(
         csv=data,
         run_id=str(manifest["run_id"]),

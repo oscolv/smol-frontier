@@ -44,11 +44,15 @@ __all__ = [
     "is_complete",
     "latest_run_dir",
     "pass_row",
+    "product_run_dir",
     "read_run",
+    "run_source",
     "s1_config_hash",
 ]
 
 SERIES_CSV = "series_s1.csv"
+SOURCE_CATALOGUE = "catalogue"
+SOURCE_REFERENCE = "reference"
 MANIFEST = "manifest.json"
 
 COLUMNS = (
@@ -231,13 +235,39 @@ def read_run(run_dir: Path) -> tuple[dict[str, object], list[dict[str, object]]]
     return manifest, rows
 
 
-def latest_run_dir(root: Path | None = None) -> Path | None:
-    """The newest complete S1 run directory, or None."""
+def run_source(run_dir: Path) -> str:
+    """ "catalogue" or "reference": what the run was built from.
+
+    Runs written before the field existed were reference builds.
+    """
+    manifest = json.loads((run_dir / MANIFEST).read_text())
+    return str(manifest.get("source", SOURCE_REFERENCE))
+
+
+def latest_run_dir(root: Path | None = None, source: str | None = None) -> Path | None:
+    """The newest complete S1 run directory (of one source), or None."""
     base = root or paths.s1_dir() / "series"
     if not base.exists():
         return None
-    done = [d for d in sorted(base.iterdir()) if is_complete(d)]
+    done = [
+        d
+        for d in sorted(base.iterdir())
+        if is_complete(d) and (source is None or run_source(d) == source)
+    ]
     return done[-1] if done else None
+
+
+def product_run_dir(root: Path | None = None) -> Path | None:
+    """The run the products (derive, viewer, downloads) read by default.
+
+    WHY: a reference build exists to re-gate; rebuilding it must not swap
+    the served series for the frozen 911 passes. The newest catalogue run
+    wins; the newest reference run serves only while no catalogue run
+    exists (the catalogue cannot be fetched).
+    """
+    return latest_run_dir(root, SOURCE_CATALOGUE) or latest_run_dir(
+        root, SOURCE_REFERENCE
+    )
 
 
 def build_s1_run(
@@ -249,6 +279,7 @@ def build_s1_run(
     output_root: Path | None = None,
     progress: Callable[[str], None] | None = None,
     process_fn: Callable[[S1Pass], dict[str, object]] = _process,
+    source: str = SOURCE_CATALOGUE,
 ) -> Path:
     """Classify every pass into a run directory; returns it.
 
@@ -312,6 +343,7 @@ def build_s1_run(
         "finished_utc": None,
         "fingerprint": fingerprint,
         "requested": len(passes),
+        "source": source,
         "series_csv": SERIES_CSV,
         "series_sha256": None,
     }

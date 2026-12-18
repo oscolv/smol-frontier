@@ -336,13 +336,36 @@ def test_pass_map_refuses_a_bed_correction_the_row_does_not_have(monkeypatch) ->
         maps.pass_map(row)
 
 
-def test_a_run_missing_a_pass_record_is_refused_not_a_traceback(
-    s1_run, calls, optical, tmp_path
+def test_a_run_missing_a_pass_record_is_refused_not_a_traceback(s1_run, calls) -> None:
+    (s1_run / "passes" / f"{A}.json").unlink()
+    result = _invoke("s1", "derive")
+    assert result.exit_code == 2, result.output
+    assert result.output.startswith("refused:")
+
+
+def test_a_damaged_s1_run_never_blocks_the_optical_bundle(
+    s1_run, optical, tmp_path, caplog
 ) -> None:
     (s1_run / "passes" / f"{A}.json").unlink()
-    for result in (_invoke("s1", "derive"), _bundle(optical, tmp_path / "downloads")):
-        assert result.exit_code == 2, result.output
-        assert result.output.startswith("refused:")
+    out = tmp_path / "downloads"
+    result = _bundle(optical, out)
+    assert result.exit_code == 0, result.output
+    assert not (out / "series_s1.csv").exists()
+    _sums_verify(out)
+    assert "series_s1.csv left out of the bundle" in caplog.text
+
+
+def test_products_prefer_the_catalogue_run_and_the_gate_the_reference(tmp_path) -> None:
+    root = tmp_path / "series"
+    for run_id, source in (("r1", "catalogue"), ("r2", "reference")):
+        run = root / run_id
+        run.mkdir(parents=True)
+        (run / s1_series.SERIES_CSV).write_text("x\n")
+        manifest = {"status": "complete", "source": source, "series_sha256": "-"}
+        (run / s1_series.MANIFEST).write_text(json.dumps(manifest))
+    assert s1_series.product_run_dir(root) == root / "r1"
+    assert s1_series.latest_run_dir(root, s1_series.SOURCE_REFERENCE) == root / "r2"
+    assert s1_series.latest_run_dir(root) == root / "r2"
 
 
 # --- series_s1.csv in the download bundle ---------------------------------------

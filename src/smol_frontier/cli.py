@@ -709,7 +709,10 @@ def export_viewer_command(
 def export_s1_viewer_command(
     run: Annotated[
         Path | None,
-        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+        typer.Option(
+            "--run",
+            help="S1 run directory (default: the newest catalogue run, else reference).",
+        ),
     ] = None,
     from_dir: Annotated[
         Path | None,
@@ -1041,6 +1044,9 @@ def s1_series_build(
             resume=resume is not None,
             workers=workers,
             progress=typer.echo,
+            source=s1_series.SOURCE_REFERENCE
+            if reference
+            else s1_series.SOURCE_CATALOGUE,
         )
     except StaleLevelsError as exc:
         typer.echo(f"refused: {_one_line(exc)}", err=True)
@@ -1062,7 +1068,10 @@ def s1_series_build(
 def s1_derive(
     run: Annotated[
         Path | None,
-        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+        typer.Option(
+            "--run",
+            help="S1 run directory (default: the newest catalogue run, else reference).",
+        ),
     ] = None,
     out: Annotated[
         Path | None,
@@ -1101,7 +1110,9 @@ def s1_derive(
 def gate_s1_identity(
     run: Annotated[
         Path | None,
-        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+        typer.Option(
+            "--run", help="S1 run directory (default: the newest reference build)."
+        ),
     ] = None,
 ) -> None:
     """Compare an S1 series with the author's reference (911 passes).
@@ -1114,7 +1125,7 @@ def gate_s1_identity(
     from smol_frontier.s1 import gate as s1_gate
     from smol_frontier.s1 import series as s1_series
 
-    run_dir = run or s1_series.latest_run_dir()
+    run_dir = run or s1_series.latest_run_dir(source=s1_series.SOURCE_REFERENCE)
     if run_dir is None or not s1_series.is_complete(run_dir):
         typer.echo(
             "error: no complete S1 run; run 'smolf s1 series build --reference'",

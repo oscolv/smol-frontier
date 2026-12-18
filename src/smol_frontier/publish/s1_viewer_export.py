@@ -302,7 +302,7 @@ def export_s1_viewer(
     (PublishRefused, S1RunRefused, S1MapRefused) leaves ``out_dir`` as it
     was. ``progress`` receives one line per pass.
     """
-    run = run_dir or s1_series.latest_run_dir()
+    run = run_dir or s1_series.product_run_dir()
     if run is None:
         raise s1_series.S1RunRefused(
             "no complete S1 run; run 'smolf s1 series build' first"

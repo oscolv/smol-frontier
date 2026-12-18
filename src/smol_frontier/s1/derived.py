@@ -297,7 +297,7 @@ def derive(
     Every map is rebuilt and checked before anything is written; a refusal
     (S1RunRefused, S1MapRefused) leaves ``out_dir`` as it was.
     """
-    run = run_dir or s1_series.latest_run_dir()
+    run = run_dir or s1_series.product_run_dir()
     if run is None:
         raise s1_series.S1RunRefused(
             "no complete S1 run; run 'smolf s1 series build' first"

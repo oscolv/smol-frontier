@@ -541,3 +541,84 @@ enforced in this repo. Anything not implemented yet says **planned**.
   `classify/pipeline.py` (`classify(..., submerged=)`), `hydro/bed.py`
   (`load_day_masks()`), `experiments/border_soil.md`,
   `tests/test_regression_scenes.py`.
+
+## 25. Sentinel-1 from OPERA RTC-S1: a separate path for the digital twin
+
+- **Rule:** smolf builds a Sentinel-1 water-hyacinth series from OPERA
+  RTC-S1 (NASA/JPL, distributed by ASF), read directly: catalogue from
+  NASA CMR, bands from ASF, no Planetary Computer and no co-registration.
+  The path is separate from the optical one: it never feeds `classify()`,
+  the optical series, `series.json` or `latest.json`. Its outputs are a
+  series, DESC-only medians and heatmap, a per-date viewer archive for
+  endho's digital twin (signed-in specialists, never the homepage) and a
+  `series_s1.csv` in the download bundle. **Planned** (#147, stages
+  #148–#152).
+- **What it is:** a proof of concept for specialists, and a mature
+  product for what it measures. Its figures neither improve nor replace
+  the Sentinel-2 figures. On a date with a GOOD optical scene the optical
+  figure takes precedence; only DESC passes (relative orbit 41, 06:33
+  local) are official; ASC passes (orbit 78, 18:48 local) are kept in the
+  series with `ASC_LATE` and never shown.
+- **Why OPERA directly:** in the author's research the OPERA series is
+  non-inferior to the co-registered Planetary Computer one on DESC
+  (RMSE ratio 1.004, 95 % CI 0.987–1.022, margin 1.05) and drops the
+  co-registration step and a second provider.
+- **Why ASC is never official:** with a full reservoir and a mat above
+  300 ha, ASC reads SAR/PlanetScope 0.83 (−110 ha per pass) and places the
+  mat ~750 m south-west in 97 % of passes; no threshold fixes it.
+- **Exposed bed with smolf's hydrology:** the S1 bed correction and the
+  level regime that picks the threshold use `hydro/` (flood-stage map,
+  stage–area curve, SIH levels), not the author's copies. Identity with
+  the author's series v2026-12-17 (911 passes, 460 official) is required
+  on the raw figures; the corrected figures are reported as a measured
+  tolerance. Measured on 2026-12-17 on the 904 reference passes up to
+  2026-11-24, the end of the committed SIH record (the last 7, through
+  2026-12-14, need `smolf levels update`): smolf's inputs give the same
+  level and level-plus-margin, and the same expected bed (max |Δ|
+  0.00 ha) when the flood map is compared with the level in float32, as
+  the author does. `correct_bed` compares in float64 and counts one
+  more pixel (+0.01 ha) on 168 of them; none crosses the 50 ha regime
+  cut or the 30–70 ha limit band, so no pass changes regime. Two flags
+  read the corrected figure, not the raw one: `DESC_DRY_LARGE` (over
+  300 ha in LECHO) and `DESC_MAT_HIGH` (over 700 ha with a full
+  reservoir), so a corrected difference can move them. The closest
+  reference passes sit 0.91 ha under 700 ha (2024-12-26, 699.09 ha) and
+  1.70 ha over it (2026-10-30, 701.70 ha), and no LECHO pass is within
+  52 ha of 300 ha, so a corrected difference under 0.9 ha moves none.
+- **Dates:** a pass is dated by its UTC acquisition day, as in the
+  reference, and its SIH level and regime are read on that date. An ASC
+  pass at 00:48 UTC is 18:48 local on the day before; reading the level
+  of the local day instead changes the regime of 4 of the 447 ASC passes
+  up to 2026-11-24 and the 30–70 ha limit band of 7, so their raw
+  figures would no longer match.
+- **Grid:** S1 is classified on the flood map's 10 m grid (882×578,
+  rows × columns), the author's 881×576 S1 grid plus one row north and
+  one column on each side, west and east, on the same lattice (no staged
+  pixel falls in them), so `correct_bed` runs unchanged. OPERA is still
+  read on the author's fixed 30 m window, 494×392 pixels from (455370,
+  2232360): the 881×576 grid plus 3000 m on each side, on OPERA's native
+  lattice. The content sha256 the identity gate compares hashes `vv30`
+  and `vh30` with their shape, so a window derived from the 882×578
+  grid, whose corner is off the 30 m lattice, would change every sha.
+  The CMR search box is the author's fixed (−99.40, 20.08, −99.30,
+  20.18), not the reservoir's bounding box: CMR returns the bursts that
+  intersect the box, and the reservoir's box (−99.398, 20.082, −99.343,
+  20.161) drops burst `T078-165505-IW3` of the 2017-01-04 pass, which the
+  reference lists, so its granules and sha would no longer match.
+  The effective resolution is OPERA's 30 m, and maps and derived
+  products say so.
+- **Contract:** no field of `series.json` or `latest.json` changes;
+  only their `schema_version` value moves to 3.7.0, as does that of
+  `publish.json` and the `schema_version` column of the download CSVs.
+  The S1 viewer archive is the only S1 output inside the contract: it is
+  described by its own JSON Schemas in `schemas/`, released as schema
+  3.7.0, so endho can validate it (#122). Stage 4 adds this kind of
+  minor bump (new schemas, no field change) to the versioning rules of
+  `docs/contract.md`, which today allow only an optional field or a
+  photo rendering change.
+- **Rejected:** S1 figures in `series.json`, `latest.json` or on the
+  homepage; filling OPERA gaps with Planetary Computer passes (different
+  thresholds); copying the author's hydrology inputs.
+- **Where in this repo:** planned: `sources/opera.py`, `classify/s1.py`,
+  the S1 series and `smolf gate s1-identity`, `smolf export s1-viewer`,
+  `docs/provenance.md`.

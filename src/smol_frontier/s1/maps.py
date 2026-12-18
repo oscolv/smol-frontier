@@ -64,6 +64,15 @@ def pass_map(row: dict[str, object]) -> PassMap:
     if opera.content_sha256(bands) != row["sha256"]:
         raise S1MapRefused(f"cached {item_id} does not hash to its series row")
     result = s1c.classify_pass(s1_pass, bands)
+    # WHY first: the re-classification reads today's SIH record and hydrology
+    #   inputs; a bed correction the row does not have (or lacks) would
+    #   otherwise give a map without its class 5, or a puzzling mismatch.
+    if result.bed.applied != row["bed_applied"]:
+        state = "applied" if result.bed.applied else result.bed.reason
+        raise S1MapRefused(
+            f"re-classified {item_id} has the exposed-bed correction {state!r}, "
+            f"the row bed_applied {row['bed_applied']}; rebuild the S1 run"
+        )
     raw_ha = round(result.raw.hyacinth_ha, 2)
     if raw_ha != row["hyacinth_raw_ha"]:
         raise S1MapRefused(

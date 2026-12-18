@@ -1180,15 +1180,22 @@ def write_export(
 
 def _latest_s1_series() -> S1Series | None:
     """The newest complete S1 run's series, verified, or None without one."""
-    run = s1_series.latest_run_dir()
-    if run is None:
-        return None
     try:
+        run = s1_series.latest_run_dir()
+        if run is None:
+            return None
         manifest, rows = s1_series.read_run(run)
+        data = (run / s1_series.SERIES_CSV).read_bytes()
     except s1_series.S1RunRefused as exc:
         raise PublishRefused(str(exc)) from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise PublishRefused(f"the newest S1 run cannot be read: {exc}") from exc
+    # WHY again: the CSV is read a second time; ship only the verified bytes.
+    if hashlib.sha256(data).hexdigest() != manifest["series_sha256"]:
+        msg = f"{run / s1_series.SERIES_CSV} changed while it was exported"
+        raise PublishRefused(msg)
     return S1Series(
-        csv=(run / s1_series.SERIES_CSV).read_bytes(),
+        csv=data,
         run_id=str(manifest["run_id"]),
         series_sha256=str(manifest["series_sha256"]),
         passes=len(rows),

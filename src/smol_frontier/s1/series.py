@@ -208,17 +208,25 @@ def read_run(run_dir: Path) -> tuple[dict[str, object], list[dict[str, object]]]
     Refuses an incomplete run and a series_s1.csv that no longer hashes to
     its manifest, so every reader works on the identified series.
     """
-    if not is_complete(run_dir):
-        raise S1RunRefused(f"{run_dir} is not a complete S1 run")
-    manifest = json.loads((run_dir / MANIFEST).read_text())
     csv_path = run_dir / SERIES_CSV
-    if sha256_file(csv_path) != manifest["series_sha256"]:
-        raise S1RunRefused(f"{csv_path} does not hash to its manifest")
-    with csv_path.open(newline="", encoding="utf-8") as handle:
-        ids = [line["item_id"] for line in csv.DictReader(handle)]
-    records = run_dir / "passes"
-    rows = [json.loads((records / f"{item_id}.json").read_text()) for item_id in ids]
-    if _csv_bytes(rows) != csv_path.read_bytes():
+    # WHY: a damaged run, or one copied without its pass records, is a
+    #   refusal for every reader (exit 2), never a traceback.
+    try:
+        if not is_complete(run_dir):
+            raise S1RunRefused(f"{run_dir} is not a complete S1 run")
+        manifest = json.loads((run_dir / MANIFEST).read_text())
+        if sha256_file(csv_path) != manifest["series_sha256"]:
+            raise S1RunRefused(f"{csv_path} does not hash to its manifest")
+        with csv_path.open(newline="", encoding="utf-8") as handle:
+            ids = [line["item_id"] for line in csv.DictReader(handle)]
+        records = run_dir / "passes"
+        rows = [
+            json.loads((records / f"{item_id}.json").read_text()) for item_id in ids
+        ]
+        data = csv_path.read_bytes()
+    except (OSError, ValueError, KeyError) as exc:
+        raise S1RunRefused(f"{run_dir} cannot be read: {exc}") from exc
+    if _csv_bytes(rows) != data:
         raise S1RunRefused(f"the pass records of {run_dir} differ from its CSV")
     return manifest, rows
 

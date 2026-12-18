@@ -12,6 +12,7 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -319,6 +320,29 @@ def test_pass_map_refuses_an_uncached_or_changed_pass(monkeypatch) -> None:
     monkeypatch.setattr(opera, "load_pass", lambda item_id: opera.NO_PRODUCT)
     with pytest.raises(maps.S1MapRefused, match="does not hash"):
         maps.pass_map(_row(A))
+
+
+def test_pass_map_refuses_a_bed_correction_the_row_does_not_have(monkeypatch) -> None:
+    row = _row(A)  # bed_applied true
+    monkeypatch.setattr(opera, "load_pass", lambda item_id: opera.NO_PRODUCT)
+    monkeypatch.setattr(opera, "content_sha256", lambda bands: row["sha256"])
+    result = SimpleNamespace(
+        raw=SimpleNamespace(hyacinth_ha=row["hyacinth_raw_ha"]),
+        bed=SimpleNamespace(applied=False, reason="no SIH level for 2024-01-01"),
+        level_m=None,
+    )
+    monkeypatch.setattr(s1c, "classify_pass", lambda s1_pass, bands: result)
+    with pytest.raises(maps.S1MapRefused, match="no SIH level"):
+        maps.pass_map(row)
+
+
+def test_a_run_missing_a_pass_record_is_refused_not_a_traceback(
+    s1_run, calls, optical, tmp_path
+) -> None:
+    (s1_run / "passes" / f"{A}.json").unlink()
+    for result in (_invoke("s1", "derive"), _bundle(optical, tmp_path / "downloads")):
+        assert result.exit_code == 2, result.output
+        assert result.output.startswith("refused:")
 
 
 # --- series_s1.csv in the download bundle ---------------------------------------

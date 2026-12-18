@@ -336,6 +336,41 @@ def test_pass_map_refuses_a_bed_correction_the_row_does_not_have(monkeypatch) ->
         maps.pass_map(row)
 
 
+def test_pass_map_refuses_a_foreign_cache(monkeypatch) -> None:
+    def foreign(item_id: str) -> None:
+        raise opera.ForeignCache("not an S1 pass of this cache")
+
+    monkeypatch.setattr(opera, "load_pass", foreign)
+    with pytest.raises(maps.S1MapRefused, match="cannot be read"):
+        maps.pass_map(_row(A))
+
+
+def test_a_pass_record_that_is_not_an_object_is_refused(s1_run, calls) -> None:
+    (s1_run / "passes" / f"{A}.json").write_text("[]")
+    result = _invoke("s1", "derive")
+    assert result.exit_code == 2, result.output
+    assert result.output.startswith("refused:")
+
+
+def test_a_damaged_other_run_does_not_hide_the_newest(s1_run, calls) -> None:
+    other = s1_run.parent / "r0"
+    other.mkdir()
+    (other / s1_series.SERIES_CSV).write_text("x\n")
+    (other / s1_series.MANIFEST).write_text("{trunc")
+    assert s1_series.product_run_dir() == s1_run
+    assert _invoke("s1", "derive").exit_code == 0
+
+
+def test_a_malformed_s1_manifest_never_blocks_the_optical_bundle(
+    s1_run, optical, tmp_path
+) -> None:
+    (s1_run / s1_series.MANIFEST).write_text("null")
+    out = tmp_path / "downloads"
+    result = _bundle(optical, out)
+    assert result.exit_code == 0, result.output
+    assert not (out / "series_s1.csv").exists()
+
+
 def test_a_run_missing_a_pass_record_is_refused_not_a_traceback(s1_run, calls) -> None:
     (s1_run / "passes" / f"{A}.json").unlink()
     result = _invoke("s1", "derive")

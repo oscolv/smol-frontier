@@ -197,13 +197,17 @@ def _process(s1_pass: S1Pass) -> dict[str, object]:
 
 
 def is_complete(run_dir: Path) -> bool:
-    """True when the run's manifest says complete and its series CSV exists."""
-    manifest = run_dir / MANIFEST
-    return (
-        manifest.exists()
-        and json.loads(manifest.read_text())["status"] == "complete"
-        and (run_dir / SERIES_CSV).exists()
-    )
+    """True when the run's manifest says complete and its series CSV exists.
+
+    WHY False on a missing or unreadable manifest: latest_run_dir scans
+    every run, so one damaged run must not hide the others (or crash the
+    products and the bundle that look for the newest).
+    """
+    try:
+        manifest = json.loads((run_dir / MANIFEST).read_text())
+        return manifest["status"] == "complete" and (run_dir / SERIES_CSV).exists()
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def read_run(run_dir: Path) -> tuple[dict[str, object], list[dict[str, object]]]:
@@ -228,10 +232,10 @@ def read_run(run_dir: Path) -> tuple[dict[str, object], list[dict[str, object]]]
             json.loads((records / f"{item_id}.json").read_text()) for item_id in ids
         ]
         data = csv_path.read_bytes()
-    except (OSError, ValueError, KeyError) as exc:
+        if _csv_bytes(rows) != data:
+            raise S1RunRefused(f"the pass records of {run_dir} differ from its CSV")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         raise S1RunRefused(f"{run_dir} cannot be read: {exc}") from exc
-    if _csv_bytes(rows) != data:
-        raise S1RunRefused(f"the pass records of {run_dir} differ from its CSV")
     return manifest, rows
 
 

@@ -58,7 +58,10 @@ def pass_map(row: dict[str, object]) -> PassMap:
     """The pass's corrected class map, checked against its series row."""
     item_id = str(row["item_id"])
     s1_pass = S1Pass.from_item_id(item_id, tuple(str(row["granules"]).split(";")))
-    bands = opera.load_pass(item_id)
+    try:
+        bands = opera.load_pass(item_id)
+    except (opera.ForeignCache, OSError) as exc:
+        raise S1MapRefused(f"cached {item_id} cannot be read: {exc}") from exc
     if bands is None:
         raise S1MapRefused(f"{item_id} is not in the S1 cache; run 'smolf s1 fetch'")
     if opera.content_sha256(bands) != row["sha256"]:

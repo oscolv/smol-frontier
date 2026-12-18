@@ -1200,7 +1200,7 @@ def _latest_s1_series() -> S1Series | None:
             raise s1_series.S1RunRefused(
                 f"{run / s1_series.SERIES_CSV} changed while it was exported"
             )
-    except (s1_series.S1RunRefused, OSError, ValueError, KeyError) as exc:
+    except (s1_series.S1RunRefused, OSError, ValueError, KeyError, TypeError) as exc:
         logger.warning("series_s1.csv left out of the bundle: %s", exc)
         return None
     return S1Series(

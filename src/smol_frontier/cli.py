@@ -993,7 +993,8 @@ def s1_series_build(
     except StaleLevelsError as exc:
         typer.echo(f"refused: {_one_line(exc)}", err=True)
         raise typer.Exit(2)
-    except s1_series.S1RunRefused as exc:
+    except (s1_series.S1RunRefused, RuntimeError) as exc:
+        # RuntimeError: git is unavailable for the code fingerprint.
         typer.echo(f"error: {_one_line(exc)}", err=True)
         raise typer.Exit(1)
     manifest = json.loads((run_dir / s1_series.MANIFEST).read_text())

@@ -27,6 +27,7 @@ from smol_frontier.config import s1_settings
 from smol_frontier.hydro.levels import check_days_covered, last_day_with_level
 from smol_frontier.series import (
     config_hash,
+    current_fingerprint,
     input_hashes,
     new_run_id,
     sha256_file,
@@ -223,8 +224,9 @@ def build_s1_run(
 
     Refuses before any work: days after the local SIH record
     (StaleLevelsError), passes missing from the S1 cache, and a resume
-    whose settings (S1 and the optical ones the bed correction reads),
-    hydrology inputs or requested passes differ from the run's. A pass
+    whose code (git commit, dirty flag), settings (S1 and the optical ones
+    the bed correction reads), hydrology inputs or requested passes differ
+    from the run's. A pass
     that fails mid-run is recorded as an error and leaves the run
     "incomplete" (no CSV).
     """
@@ -239,12 +241,19 @@ def build_s1_run(
     run_id = run_id or new_run_id()
     run_dir = root / run_id
     records_dir = run_dir / "passes"
+    # WHY git_commit and dirty: the classifier's code (classify/s1.py,
+    #   sources/opera.py, hydro/bed.py) moves the rows between releases too; a
+    #   resume across a code change would mix records of two classifiers, as
+    #   the optical series refuses (current_fingerprint).
     # WHY config_hash: correct_bed reads optical Settings (the cushion model,
     #   the class codes), so they shape the corrected hectares and flags too.
     # WHY passes_sha256: records are keyed by item id only; a resume over
     #   another pass list (catalogue vs reference, grown bursts) would mix.
+    code = current_fingerprint()
     fingerprint = {
         "smolf_version": __version__,
+        "git_commit": code["git_commit"],
+        "dirty": code["dirty"],
         "s1_config_hash": s1_config_hash(),
         "config_hash": config_hash(),
         "inputs": input_hashes(),

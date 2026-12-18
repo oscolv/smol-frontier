@@ -130,6 +130,16 @@ def test_resume_refuses_another_pass_list_or_optical_settings(s1_env, monkeypatc
         )
 
 
+def test_resume_refuses_another_code_version(s1_env, monkeypatch):
+    s1_series.build_s1_run(_passes(), run_id="r1", process_fn=_row)
+    real = s1_series.current_fingerprint()
+    monkeypatch.setattr(
+        s1_series, "current_fingerprint", lambda: {**real, "git_commit": "other"}
+    )
+    with pytest.raises(s1_series.S1RunRefused, match="git_commit"):
+        s1_series.build_s1_run(_passes(), run_id="r1", resume=True, process_fn=_row)
+
+
 def test_a_resume_that_ends_incomplete_drops_the_previous_csv(s1_env):
     from typer.testing import CliRunner
 

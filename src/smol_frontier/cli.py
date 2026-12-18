@@ -1,5 +1,6 @@
 """Typer CLI entry point (`smolf`)."""
 
+import json
 import math
 import sys
 import time
@@ -937,6 +938,107 @@ def s1_classify(
     typer.echo(
         f"official_use: {result.official_use}; flags: {'|'.join(result.flags) or '-'}"
     )
+
+
+s1_series_app = typer.Typer(help="Sentinel-1 series runs (outside the contract).")
+s1_app.add_typer(s1_series_app, name="series")
+
+
+@s1_series_app.command("build")
+def s1_series_build(
+    reference: Annotated[
+        bool,
+        typer.Option(
+            "--reference",
+            help="Build the reference's 911 passes instead of the catalogue.",
+        ),
+    ] = False,
+    resume: Annotated[
+        str | None, typer.Option("--resume", help="Run id to continue.")
+    ] = None,
+    workers: Annotated[int, typer.Option("--workers", min=1)] = 4,
+) -> None:
+    """Classify the catalogued (or reference) passes from the S1 cache.
+
+    Writes outputs/s1/series/<run_id>/ with series_s1.csv, manifest.json
+    and one record per pass. Never downloads: run 's1 fetch' first.
+    Refuses with exit 2 when the SIH record is stale and with exit 1 when
+    passes are missing from the cache or a resume does not match; exit 1
+    when any pass failed (the run stays incomplete and can be resumed).
+    """
+    from smol_frontier.s1 import gate as s1_gate
+    from smol_frontier.s1 import series as s1_series
+
+    if reference:
+        passes = [
+            opera.S1Pass.from_item_id(i, granules=tuple(r["granules"].split(";")))
+            for i, r in s1_gate.load_reference().items()
+        ]
+    else:
+        catalog = _s1_catalog_path()
+        if not catalog.exists():
+            typer.echo(
+                f"error: no catalogue at {catalog}; run 'smolf s1 catalog'", err=True
+            )
+            raise typer.Exit(1)
+        passes = opera.read_catalog(catalog)
+    try:
+        run_dir = s1_series.build_s1_run(
+            passes,
+            run_id=resume,
+            resume=resume is not None,
+            workers=workers,
+            progress=typer.echo,
+        )
+    except StaleLevelsError as exc:
+        typer.echo(f"refused: {_one_line(exc)}", err=True)
+        raise typer.Exit(2)
+    except s1_series.S1RunRefused as exc:
+        typer.echo(f"error: {_one_line(exc)}", err=True)
+        raise typer.Exit(1)
+    manifest = json.loads((run_dir / s1_series.MANIFEST).read_text())
+    typer.echo(f"run: {run_dir} ({manifest['status']})")
+    if manifest["status"] != "complete":
+        raise typer.Exit(1)
+    typer.echo(
+        f"series_sha256: {manifest['series_sha256']}; passes {manifest['counts']}"
+    )
+
+
+@gate_app.command("s1-identity")
+def gate_s1_identity(
+    run: Annotated[
+        Path | None,
+        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+    ] = None,
+) -> None:
+    """Compare an S1 series with the author's reference (911 passes).
+
+    Fails (exit 1) on any pass missing or different in raw hectares,
+    threshold, alternative-regime hectares, official use, flags, granules
+    or sha256; reports the corrected-hectare differences without failing.
+    Writes the report to outputs/identity_gate/.
+    """
+    from smol_frontier.s1 import gate as s1_gate
+    from smol_frontier.s1 import series as s1_series
+
+    run_dir = run or s1_series.latest_run_dir()
+    if run_dir is None or not (run_dir / s1_series.SERIES_CSV).exists():
+        typer.echo(
+            "error: no complete S1 run; run 'smolf s1 series build --reference'",
+            err=True,
+        )
+        raise typer.Exit(1)
+    csv_path = run_dir / s1_series.SERIES_CSV
+    result = s1_gate.compare(csv_path, s1_gate.load_reference())
+    report = s1_gate.render(result, csv_path, s1_series.sha256_file(csv_path))
+    out = paths.gate_dir() / f"s1_identity_{gate_timestamp()}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report, encoding="utf-8")
+    typer.echo(report)
+    typer.echo(f"report: {out}")
+    if not result.passed:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

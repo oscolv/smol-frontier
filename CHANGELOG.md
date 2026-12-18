@@ -19,6 +19,10 @@ rules in `docs/decisions.md`.
   one OPERA pass (Lee 3×3 at 30 m, VH threshold by orbit and level regime,
   0.25 ha MMU) with the exposed-bed correction, `official_use` and quality
   flags (#150).
+- `smolf s1 series build` (resumable run, `series_s1.csv` + manifest, from
+  the S1 cache only) and `smolf gate s1-identity` against the author's
+  911-pass Sentinel-1 reference, added to `tests/reference/` under CC BY
+  4.0 (#151).
 
 ## [0.17.2] - 2026-12-17
 

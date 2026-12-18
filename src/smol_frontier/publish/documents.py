@@ -68,7 +68,10 @@ from smol_frontier.publish.truecolour import (
 #   null exactly when growth_fit is. Top level, not inside growth_fit, which
 #   is closed in the 3.5.0 schema; required in the 3.6.0 schema; a 3.5 schema
 #   ignores it.
-SCHEMA_VERSION = "3.6.0"
+#   3.7.0: two new schemas, s1_viewer_index and s1_viewer_figures, describe
+#   the Sentinel-1 viewer archive of endho's digital twin (issue #152, spec
+#   #147); series.json, latest.json and publish.json are unchanged.
+SCHEMA_VERSION = "3.7.0"
 
 # WHY: contract decimals follow series.csv — hectares, percentages and water
 #   levels to 2 decimals, fractions to 4.

@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/oscolv/smol-frontier/schemas/s1_viewer_index.schema.json",
+  "title": "smolf S1 viewer index.json",
+  "description": "Index of the S1 viewer archive (smolf export s1-viewer), for endho's digital twin behind sign-in only, never the homepage. Additional properties are allowed. Since 3.7.0.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "smolf_version",
+    "s1_config_hash",
+    "config_hash",
+    "run_id",
+    "series_sha256",
+    "effective_resolution_m",
+    "precedence",
+    "optical",
+    "passes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^3\\.[0-9]+\\.[0-9]+$",
+      "not": {
+        "pattern": "\\n"
+      }
+    },
+    "smolf_version": {
+      "description": "smolf version that wrote the archive.",
+      "type": "string",
+      "minLength": 1
+    },
+    "s1_config_hash": {
+      "description": "sha256 of the S1 settings and rule label.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "config_hash": {
+      "description": "sha256 of the optical settings the bed correction reads.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "description": "Id of the S1 series run.",
+      "type": "string",
+      "minLength": 1
+    },
+    "series_sha256": {
+      "description": "sha256 of the run's series_s1.csv (the S1 series id).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "effective_resolution_m": {
+      "description": "Effective resolution of every map, m.",
+      "const": 30
+    },
+    "precedence": {
+      "description": "The reading rule: GOOD Sentinel-2 over S1 DESC; ASC never shown.",
+      "type": "string",
+      "minLength": 1
+    },
+    "optical": {
+      "description": "The optical publish read for optical_good_same_day.",
+      "type": "object",
+      "required": [
+        "run_id",
+        "series_json_sha256",
+        "last_date"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "series_json_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "last_date": {
+          "description": "Last scene date of that publish; later passes have optical_good_same_day null.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      }
+    },
+    "passes": {
+      "description": "One entry per pass folder, sorted by time.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "date",
+          "item_id",
+          "folder",
+          "map_key",
+          "optical_good_same_day",
+          "files"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^S1[A-D]_T[0-9]{3}_[0-9]{8}T[0-9]{6}$"
+          },
+          "folder": {
+            "description": "<date>_<item_id>.",
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_S1[A-D]_T[0-9]{3}_[0-9]{8}T[0-9]{6}$"
+          },
+          "map_key": {
+            "description": "Fingerprint of what classified.webp is built from.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "optical_good_same_day": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "files": {
+            "description": "sha256 of each file of the folder.",
+            "type": "object",
+            "required": [
+              "classified.webp",
+              "figures.json"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "classified.webp": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "figures.json": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

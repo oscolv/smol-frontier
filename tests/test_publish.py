@@ -438,7 +438,7 @@ def test_publish_latest_golden_values(
         "cover_band": "RED",
         "display_status": "FULL",
         "display_ha": {"total": 631, "dense": 400, "interface": 231},
-        "schema_version": "3.6.0",
+        "schema_version": "3.7.0",
         "smolf_version": __version__,
         "newest_acquisition": {
             "date": "2024-01-05",
@@ -1052,7 +1052,7 @@ def test_publish_series_entries_and_order(series_root: Path, tmp_path: Path) -> 
     ]
     assert doc["run_id"] == RUN_ID
     assert doc["series_sha256"] == "cd" * 32
-    assert doc["schema_version"] == "3.6.0"
+    assert doc["schema_version"] == "3.7.0"
     assert doc["smolf_version"] == __version__
     assert [
         (s["quality_light"], s["bed_applied"], s["display_status"]) for s in scenes
@@ -1436,7 +1436,7 @@ def test_publish_series_3_3_0_schema_accepts_the_curve_block(
     series_root: Path, tmp_path: Path
 ) -> None:
     doc = _series_run(series_root, tmp_path)
-    assert doc["schema_version"] == "3.6.0"
+    assert doc["schema_version"] == "3.7.0"
     schema = json.loads(SCHEMA_3_3_0.read_text(encoding="utf-8"))
     assert "stage_area_curve" not in schema["properties"]
     Draft202012Validator(schema).validate(doc)
@@ -2446,7 +2446,7 @@ def test_series_schema_growth_fit_shape(logistic_series_doc: dict) -> None:
 
 
 def test_series_3_4_0_schema_accepts_growth_fit(logistic_series_doc: dict) -> None:
-    assert logistic_series_doc["schema_version"] == publish.SCHEMA_VERSION == "3.6.0"
+    assert logistic_series_doc["schema_version"] == publish.SCHEMA_VERSION == "3.7.0"
     schema = json.loads(SCHEMA_3_4_0.read_text(encoding="utf-8"))
     assert "growth_fit" not in schema["properties"]
     Draft202012Validator(schema).validate(logistic_series_doc)

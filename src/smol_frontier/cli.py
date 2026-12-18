@@ -51,6 +51,7 @@ from smol_frontier.hydro.levels import (
 from smol_frontier.publish import ContractInvalid, PublishRefused, publish_run
 from smol_frontier.publish.export import export_publish
 from smol_frontier.publish.map_export import export_maps
+from smol_frontier.publish.s1_viewer_export import export_s1_viewer
 from smol_frontier.publish.viewer_export import export_viewer
 from smol_frontier.quality import assess_quality
 from smol_frontier.series import (
@@ -704,6 +705,57 @@ def export_viewer_command(
     typer.echo(f"exported: {out_dir}")
 
 
+@export_app.command("s1-viewer")
+def export_s1_viewer_command(
+    run: Annotated[
+        Path | None,
+        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+    ] = None,
+    from_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--from",
+            help="Optical publish directory to read (default: outputs/publish).",
+        ),
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Output directory (default: outputs/s1/viewer)."),
+    ] = None,
+    workers: Annotated[int, typer.Option("--workers", min=1)] = 4,
+) -> None:
+    """Write the Sentinel-1 per-date viewer archive (digital twin only).
+
+    One <date>_<item_id>/ folder per official pass (DESC with data) of the
+    S1 run: classified.webp (lossless, EPSG:3857) and figures.json (the
+    row's figures and flags, optical_good_same_day from the optical
+    publish, effective_resolution_m 30), plus index.json, README.txt and
+    SHA256SUMS. ASC passes never get a folder; no backscatter image.
+    index.json and figures.json follow the s1_viewer_index and
+    s1_viewer_figures schemas. Maps are rebuilt from the S1 cache; a
+    previous export's map (same smolf version and configs) is kept when
+    its map key matches. Refuses (exit 2) without a complete S1 run or a
+    verified optical publish, on a cache or map that disagrees with the
+    run, and on an --out holding files the export does not own; a refusal
+    writes nothing. Progress goes to stderr, one line per pass.
+    """
+    from smol_frontier.s1.maps import S1MapRefused
+    from smol_frontier.s1.series import S1RunRefused
+
+    try:
+        out_dir = export_s1_viewer(
+            run_dir=run,
+            optical_dir=from_dir,
+            out_dir=out,
+            workers=workers,
+            progress=lambda line: typer.echo(line, err=True),
+        )
+    except (PublishRefused, S1RunRefused, S1MapRefused) as exc:
+        typer.echo(f"refused: {_one_line(exc)}", err=True)
+        raise typer.Exit(2)
+    typer.echo(f"exported: {out_dir}")
+
+
 @analysis_app.command("logistic")
 def analysis_logistic(
     run: Annotated[
@@ -1004,6 +1056,45 @@ def s1_series_build(
     typer.echo(
         f"series_sha256: {manifest['series_sha256']}; passes {manifest['counts']}"
     )
+
+
+@s1_app.command("derive")
+def s1_derive(
+    run: Annotated[
+        Path | None,
+        typer.Option("--run", help="S1 run directory (default: the newest complete)."),
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Output directory (default: outputs/s1/derived)."),
+    ] = None,
+    workers: Annotated[int, typer.Option("--workers", min=1)] = 4,
+) -> None:
+    """Write the DESC medians and the presence heatmap of an S1 run.
+
+    Over the official-orbit passes with data, the bed correction applied
+    and full coverage: desc_annual.csv and desc_monthly.csv (n, median,
+    p25, p75 of the corrected hectares and percent), presence_frequency.tif
+    and .png (share of valid passes with hyacinth; 30 m effective
+    resolution), README.txt and SHA256SUMS. The maps are rebuilt from the
+    S1 cache. Refuses (exit 2) without a complete run or on a cache that
+    disagrees with it; a refusal writes nothing.
+    """
+    from smol_frontier.s1 import derived
+    from smol_frontier.s1.maps import S1MapRefused
+    from smol_frontier.s1.series import S1RunRefused
+
+    try:
+        out_dir = derived.derive(
+            run_dir=run,
+            out_dir=out,
+            workers=workers,
+            progress=lambda line: typer.echo(line, err=True),
+        )
+    except (PublishRefused, S1RunRefused, S1MapRefused) as exc:
+        typer.echo(f"refused: {_one_line(exc)}", err=True)
+        raise typer.Exit(2)
+    typer.echo(f"derived: {out_dir}")
 
 
 @gate_app.command("s1-identity")

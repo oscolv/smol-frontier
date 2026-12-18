@@ -27,7 +27,9 @@ __all__ = [
     "outputs_dir",
     "publish_dir",
     "s1_cache_dir",
+    "s1_derived_dir",
     "s1_dir",
+    "s1_viewer_dir",
     "series_dir",
 ]
 
@@ -95,6 +97,16 @@ def s1_cache_dir() -> Path:
 def s1_dir() -> Path:
     """Root of the Sentinel-1 outputs (catalogue, series, derived, viewer)."""
     return outputs_dir() / "s1"
+
+
+def s1_derived_dir() -> Path:
+    """Default location of the S1 DESC medians and presence heatmap."""
+    return s1_dir() / "derived"
+
+
+def s1_viewer_dir() -> Path:
+    """Default location of the S1 per-date viewer archive (digital twin)."""
+    return s1_dir() / "viewer"
 
 
 def series_dir() -> Path:

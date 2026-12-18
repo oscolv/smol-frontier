@@ -361,7 +361,10 @@ def test_export_writes_the_bundle_byte_identically(pub: Path, tmp_path: Path) ->
     assert _export(pub, out).exit_code == 0
     first = {p.name: p.read_bytes() for p in out.iterdir()}
     assert _export(pub, out).exit_code == 0
-    assert sorted(p.name for p in out.iterdir()) == sorted(export.EXPORT_FILES)
+    # WHY minus series_s1.csv: no S1 run in this data folder.
+    assert sorted(p.name for p in out.iterdir()) == sorted(
+        export.EXPORT_FILES - {export.S1_CSV}
+    )
     assert {p.name: p.read_bytes() for p in out.iterdir()} == first
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "ENDHD.csv",
@@ -542,7 +545,7 @@ def test_export_refuses_out_holding_a_foreign_file(
     ]
 
 
-def test_export_allowlist_is_the_seven_bundle_files() -> None:
+def test_export_allowlist_is_the_eight_bundle_files() -> None:
     assert export.EXPORT_FILES == frozenset(
         {
             "series.csv",
@@ -551,6 +554,7 @@ def test_export_allowlist_is_the_seven_bundle_files() -> None:
             "LEEME.txt",
             "reservoir_outline.zip",
             "hydro_inputs.zip",
+            "series_s1.csv",
             "SHA256SUMS",
         }
     )
@@ -763,7 +767,7 @@ def _pure_files(*scenes: dict, monthly: list | None = None) -> dict[str, bytes]:
     with tempfile.TemporaryDirectory() as tmp:
         record = _write_sih(Path(tmp) / "ENDHD.csv", rows)
         files = export.export_files(document, _PURE_LATEST, "ab" * 32, record)
-    assert set(files) == export.EXPORT_FILES
+    assert set(files) == export.EXPORT_FILES - {export.S1_CSV}
     return files
 
 

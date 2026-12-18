@@ -8,12 +8,15 @@ medians), ``README.txt`` and its Spanish counterpart ``LEEME.txt`` (licence,
 disclaimer, citation, sources, provenance, column dictionary),
 ``reservoir_outline.zip`` (the AOI polygon as a shapefile),
 ``hydro_inputs.zip`` (the exposed-bed correction's committed hydrology
-inputs and the SIH level record) and ``SHA256SUMS`` over the other six.
+inputs and the SIH level record), ``series_s1.csv`` (the newest complete
+Sentinel-1 series run's CSV as built, only when one exists, with its
+README/LEEME section) and ``SHA256SUMS`` over the others.
 ``export_publish`` reads a publish directory, verifies it against its own
 integrity index and the packaged schemas, and swaps the files into the
 output directory by rename. It reads only the published contract, the
-committed AOI polygon and hydrology inputs, and the SIH level record: no
-network, no scene cache, no run directory. The
+committed AOI polygon and hydrology inputs, the SIH level record and the
+newest complete S1 run: no network, no scene cache, no optical run
+directory. The
 exports are outside the contract; nothing here changes the published files
 or their schemas.
 """
@@ -48,6 +51,12 @@ from smol_frontier.publish.writer import (
     _staging_prefix,
     _swap_in,
 )
+from smol_frontier.s1 import series as s1_series
+
+# WHY: the Sentinel-1 series, copied byte for byte from the newest complete
+#   S1 run when there is one (docs/decisions.md 25); its sha256 is the S1
+#   series id.
+S1_CSV = "series_s1.csv"
 
 # WHY: allowlist — the only names `export` may ever write, and the only
 #   entries an existing ``--out`` may hold (anything else is someone else's
@@ -60,18 +69,9 @@ EXPORT_FILES = frozenset(
         "LEEME.txt",
         OUTLINE_ZIP,
         HYDRO_ZIP,
+        S1_CSV,
         "SHA256SUMS",
     }
-)
-
-# WHY: the files SHA256SUMS covers, in its (sorted) order; never itself.
-_SUMMED_FILES = (
-    "LEEME.txt",
-    "README.txt",
-    HYDRO_ZIP,
-    OUTLINE_ZIP,
-    "series.csv",
-    "series_monthly.csv",
 )
 
 # WHY: every row says which run and which published file it came from, so a
@@ -442,6 +442,16 @@ def _dictionary(
     return "\n\n".join(entries)
 
 
+class S1Series(NamedTuple):
+    """The S1 series the bundle ships: the run's CSV and its identity."""
+
+    csv: bytes
+    run_id: str
+    series_sha256: str
+    passes: int
+    official: int
+
+
 class ReadmeText(NamedTuple):
     """The fixed texts of one README language; one builder lays them out.
 
@@ -465,6 +475,9 @@ class ReadmeText(NamedTuple):
     unit_label: str
     empty_label: str
     pointer: str
+    # title and body of the Sentinel-1 section, present with series_s1.csv;
+    # {run_id}, {sha256}, {passes} and {official} are filled in by _readme.
+    s1_section: tuple[str, str]
 
 
 # WHY: the English README. ASCII only, so it reads anywhere.
@@ -547,6 +560,26 @@ README_EN = ReadmeText(
         "The full field definitions, with the quality gates and the rounding "
         f"rules, are in docs/contract.md of the smolf repository ({_REPOSITORY})."
         " These files are derived from the contract but are not part of it."
+    ),
+    s1_section=(
+        "Sentinel-1 series (proof of concept)",
+        (
+            "series_s1.csv is the Sentinel-1 (radar) series of S1 run {run_id} "
+            "(sha256 {sha256}), one row per OPERA RTC-S1 pass ({passes} passes, "
+            "{official} official), copied as built. It is a proof of concept for "
+            "specialists: its figures neither improve nor replace the Sentinel-2 "
+            "figures above, and on a date with a GOOD Sentinel-2 scene the optical "
+            "figure takes precedence. The effective resolution is 30 m (OPERA), "
+            "although the maps it was measured on have 10 m pixels. The descending "
+            "orbit (DESC, 06:33 local) is the official one: only rows with "
+            "official_use true give a figure; ASC rows (18:48 local, flag ASC_LATE) "
+            "are kept for research and under-read a large mat. "
+            "hyacinth_corrected_ha is the exposed-bed corrected figure; flags lists "
+            "the quality flags. Its columns are described in docs/method.md of the "
+            "smolf repository. Contains modified Copernicus Sentinel data "
+            "(Sentinel-1), processed by ESA and NASA/JPL (OPERA RTC-S1, "
+            "distributed by ASF)."
+        ),
     ),
 )
 
@@ -815,6 +848,27 @@ README_ES = ReadmeText(
         f"de smolf ({_REPOSITORY}), en inglés. Estos archivos se derivan del "
         "contrato pero no forman parte de él."
     ),
+    s1_section=(
+        "Serie Sentinel-1 (prueba de concepto)",
+        (
+            "series_s1.csv es la serie Sentinel-1 (radar) de la corrida S1 {run_id} "
+            "(sha256 {sha256}), una fila por pasada OPERA RTC-S1 ({passes} pasadas, "
+            "{official} oficiales), copiada tal como se construyó. Es una prueba de "
+            "concepto para especialistas: sus cifras no mejoran ni sustituyen las "
+            "cifras Sentinel-2 de arriba, y en una fecha con escena Sentinel-2 "
+            "GOOD (BUENA) prevalece la cifra óptica. La resolución efectiva es de "
+            "30 m (OPERA), aunque los mapas en que se midió tienen píxeles de 10 m. "
+            "La órbita descendente (DESC, 06:33 hora local) es la oficial: solo "
+            "las filas con official_use true dan una cifra; las filas ASC (18:48 "
+            "hora local, bandera ASC_LATE) se conservan para investigación y "
+            "subestiman un manto grande. hyacinth_corrected_ha es la cifra "
+            "corregida por lecho expuesto; flags enumera las banderas de calidad. "
+            "Sus columnas se describen en docs/method.md del repositorio de smolf, "
+            "en inglés. Contiene datos modificados de Copernicus Sentinel "
+            "(Sentinel-1), procesados por la ESA y NASA/JPL (OPERA RTC-S1, "
+            "distribuidos por ASF)."
+        ),
+    ),
 )
 
 
@@ -823,6 +877,7 @@ def _readme(
     latest_doc: dict[str, object],
     series_json_sha256: str,
     text: ReadmeText,
+    s1: S1Series | None = None,
 ) -> bytes:
     """One README (README.txt or LEEME.txt) from its language's texts.
 
@@ -883,6 +938,15 @@ def _readme(
     sections = [
         _section(title, body) for title, body in zip(text.sections, bodies, strict=True)
     ]
+    if s1 is not None:
+        title, body = text.s1_section
+        filled = body.format(
+            run_id=s1.run_id,
+            sha256=s1.series_sha256,
+            passes=s1.passes,
+            official=s1.official,
+        )
+        sections.append(_section(title, _wrap(filled)))
     return "\n".join(sections).encode(text.encoding)
 
 
@@ -907,7 +971,9 @@ def _outline(latest_doc: dict[str, object]) -> bytes:
 def _sha256sums(files: dict[str, bytes]) -> bytes:
     """``sha256sum -c`` lines (``<hex>  <name>``) for the summed files."""
     lines = [
-        f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in _SUMMED_FILES
+        f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n"
+        for name in sorted(files)
+        if name != "SHA256SUMS"
     ]
     return "".join(lines).encode("ascii")
 
@@ -926,6 +992,7 @@ def export_files(
     latest_doc: dict[str, object],
     series_json_sha256: str,
     levels_path: Path,
+    s1: S1Series | None = None,
 ) -> dict[str, bytes]:
     """The export files, by name, of one publish's parsed documents.
 
@@ -950,10 +1017,14 @@ def export_files(
         ),
     }
     for text in (README_EN, README_ES):
-        files[text.filename] = _readme(series_doc, latest_doc, series_json_sha256, text)
+        files[text.filename] = _readme(
+            series_doc, latest_doc, series_json_sha256, text, s1
+        )
     files[OUTLINE_ZIP] = _outline(latest_doc)
     day = date.fromisoformat(str(latest_doc["date"]))
     files[HYDRO_ZIP] = hydro_inputs_zip(day, _HOLDER, _LICENCE_URL, levels_path)
+    if s1 is not None:
+        files[S1_CSV] = s1.csv
     files["SHA256SUMS"] = _sha256sums(files)
     return files
 
@@ -1107,6 +1178,24 @@ def write_export(
             shutil.rmtree(staging)
 
 
+def _latest_s1_series() -> S1Series | None:
+    """The newest complete S1 run's series, verified, or None without one."""
+    run = s1_series.latest_run_dir()
+    if run is None:
+        return None
+    try:
+        manifest, rows = s1_series.read_run(run)
+    except s1_series.S1RunRefused as exc:
+        raise PublishRefused(str(exc)) from exc
+    return S1Series(
+        csv=(run / s1_series.SERIES_CSV).read_bytes(),
+        run_id=str(manifest["run_id"]),
+        series_sha256=str(manifest["series_sha256"]),
+        passes=len(rows),
+        official=sum(bool(row["official_use"]) for row in rows),
+    )
+
+
 def export_publish(from_dir: Path | None = None, out_dir: Path | None = None) -> Path:
     """Export a verified publish into ``out_dir``; return ``out_dir`` as given.
 
@@ -1118,7 +1207,11 @@ def export_publish(from_dir: Path | None = None, out_dir: Path | None = None) ->
     target = paths.downloads_dir() if out_dir is None else Path(out_dir)
     series_doc, latest_doc, series_json_sha256 = read_publish(source)
     files = export_files(
-        series_doc, latest_doc, series_json_sha256, paths.levels_read_path()
+        series_doc,
+        latest_doc,
+        series_json_sha256,
+        paths.levels_read_path(),
+        _latest_s1_series(),
     )
     real = resolve_export_dir(source, target)
     write_export(real, files, target)

@@ -1,6 +1,6 @@
 """docs/contract.md must document every property of the packaged schemas.
 
-Walks the three contract schemas recursively (properties, $defs, if/then/
+Walks the contract schemas recursively (properties, $defs, if/then/
 else, items, anyOf...) and checks each property name appears in the
 contract document as inline code — bare (`cover_band`) or as the last
 segment of a dotted path (`map.bounds`, `files[].sha256`) — so the docs
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 CONTRACT_DOC = Path(__file__).resolve().parents[1] / "docs" / "contract.md"
-SCHEMAS = ("latest", "series", "publish")
+SCHEMAS = ("latest", "series", "publish", "s1_viewer_index", "s1_viewer_figures")
 
 
 def _schema(name: str) -> dict:

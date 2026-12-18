@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/oscolv/smol-frontier/schemas/s1_viewer_figures.schema.json",
+  "title": "smolf S1 viewer figures.json",
+  "description": "One official Sentinel-1 pass of the S1 viewer archive (smolf export s1-viewer), for endho's digital twin behind sign-in only, never the homepage. A proof of concept for specialists: its figures neither improve nor replace the Sentinel-2 figures. Values are the pass's series_s1.csv row verbatim. Additional properties are allowed. Since 3.7.0.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "date",
+    "datetime_utc",
+    "orbit",
+    "item_id",
+    "hyacinth_raw_ha",
+    "pct_reservoir_raw",
+    "valid_frac",
+    "threshold_db",
+    "level_regime",
+    "bed_applied",
+    "bed_reason",
+    "level_m",
+    "margin_m",
+    "expected_bed_ha",
+    "removed_ha",
+    "hyacinth_corrected_ha",
+    "pct_reservoir_corrected",
+    "bed_regime",
+    "official_use",
+    "sha256",
+    "flags",
+    "run_id",
+    "series_sha256",
+    "bounds",
+    "effective_resolution_m",
+    "optical_good_same_day",
+    "reservoir_ha"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^3\\.[0-9]+\\.[0-9]+$",
+      "not": {
+        "pattern": "\\n"
+      }
+    },
+    "date": {
+      "description": "UTC acquisition date of the pass.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "datetime_utc": {
+      "description": "UTC time of the pass's first burst, ISO 8601.",
+      "type": "string",
+      "minLength": 1
+    },
+    "orbit": {
+      "description": "Orbit direction; only the official DESC is ever exported.",
+      "enum": [
+        "DESC"
+      ]
+    },
+    "item_id": {
+      "description": "OPERA pass id: platform, relative orbit and first-burst time.",
+      "type": "string",
+      "pattern": "^S1[A-D]_T[0-9]{3}_[0-9]{8}T[0-9]{6}$"
+    },
+    "hyacinth_raw_ha": {
+      "description": "Hyacinth before the exposed-bed correction, ha, 2 decimals.",
+      "type": "number",
+      "minimum": 0
+    },
+    "pct_reservoir_raw": {
+      "description": "hyacinth_raw_ha over the reservoir area, %, 2 decimals.",
+      "type": "number",
+      "minimum": 0
+    },
+    "valid_frac": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Share of the reservoir with radar data, 3 decimals."
+    },
+    "threshold_db": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "VH threshold (dB) the pass was classified with."
+    },
+    "level_regime": {
+      "description": "Level regime that picked the threshold.",
+      "enum": [
+        "EXPOSED_BED",
+        "FULL",
+        "NO_LEVEL"
+      ]
+    },
+    "bed_applied": {
+      "description": "Whether the exposed-bed correction was applied.",
+      "type": "boolean"
+    },
+    "bed_reason": {
+      "description": "Why the correction was not applied; empty when it was.",
+      "type": "string"
+    },
+    "level_m": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "SIH water level of the pass's UTC date, m a.s.l., 2 decimals."
+    },
+    "margin_m": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Level plus the stage-area uncertainty cushion, m a.s.l., 2 decimals."
+    },
+    "expected_bed_ha": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Staged bed above the level, ha, 2 decimals."
+    },
+    "removed_ha": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Hyacinth removed by the correction, ha, 2 decimals; null when not applied."
+    },
+    "hyacinth_corrected_ha": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Hyacinth after the correction, ha, 2 decimals; null when not applied."
+    },
+    "pct_reservoir_corrected": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "hyacinth_corrected_ha over the reservoir area, %, 2 decimals; null when not applied."
+    },
+    "bed_regime": {
+      "description": "Regime of the applied correction's expected bed.",
+      "enum": [
+        "EXPOSED_BED",
+        "FULL",
+        "NO_LEVEL"
+      ]
+    },
+    "official_use": {
+      "description": "Always true: only official passes are exported.",
+      "const": true
+    },
+    "sha256": {
+      "description": "Content sha256 of the cached pass (VV and VH at 30 m).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "flags": {
+      "description": "Quality flags of the pass, in series order.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "PARTIAL_COVERAGE",
+          "RATIO_COHERENCE_LOW",
+          "RATIO_HYACINTH_ANOMALOUS",
+          "ASC_FULL_RESERVOIR",
+          "REGIME_LIMIT",
+          "REGIME_NO_LEVEL",
+          "ASC_LATE",
+          "DESC_DRY_LARGE",
+          "DESC_MAT_HIGH"
+        ]
+      }
+    },
+    "run_id": {
+      "description": "Id of the S1 series run.",
+      "type": "string",
+      "minLength": 1
+    },
+    "series_sha256": {
+      "description": "sha256 of the run's series_s1.csv (the S1 series id).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bounds": {
+      "description": "[[south, west], [north, east]] of classified.webp in EPSG:4326, 6 decimals.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "effective_resolution_m": {
+      "description": "Effective resolution of the map, m (OPERA RTC-S1); its 10 m pixels copy the 30 m pixel they fall in.",
+      "const": 30
+    },
+    "optical_good_same_day": {
+      "description": "True when the optical publish has a GOOD Sentinel-2 scene on this UTC date, whose figure then takes precedence; null after the optical publish's last date.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "reservoir_ha": {
+      "description": "Reservoir area the percentages divide by, ha, 2 decimals.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  }
+}

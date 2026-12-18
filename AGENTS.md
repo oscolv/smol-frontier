@@ -117,8 +117,8 @@ Method and design rules live in `docs/method.md` and `docs/decisions.md`.
   `smolf gate s1-identity` reference).
 - `$SMOLF_DATA_DIR/` — when set (read at call time by `paths.py`), holds
   every write instead: `cache/`, `outputs/…` (same subfolders as above,
-  `outputs/downloads/`, `outputs/maps/`, `outputs/viewer/` and
-  `outputs/analysis/` included) and
+  `outputs/downloads/`, `outputs/maps/`, `outputs/viewer/`,
+  `outputs/analysis/` and `outputs/s1/` included) and
   `hydro/ENDHD.csv[.json]` (the refreshed SIH record; readers fall back to
   the committed copy until it exists). Other inputs stay in the checkout.
 

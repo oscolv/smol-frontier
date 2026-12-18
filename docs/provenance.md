@@ -13,8 +13,8 @@ code from earlier projects was copied or imported.
 | **Reference time series v2026-11-19** (`tests/reference/`) | The author's Sentinel-2 series with the haze rescue (468 scenes, 2017–2026; CC BY 4.0 — see `tests/reference/LICENSE`; manuscript in preparation). The gold standard | **Validation only:** the identity gate checks the pipeline against it. Never used as model input |
 | **Reference time series v2026-10-22** (`tests/reference/`) | The same series before the haze rescue (465 scenes, 2017–2026; first released in this repository under CC BY 4.0) | **Validation only:** the baseline for `smolf gate identity --baseline` (rescue off). Never used as model input |
 | **Haze rescue** (smol PR #45) | The author's rescue of water hyacinth under thin haze: reference functions `mascara.neblina_vegetal` (haze over vegetation), `lecho.espejo_del_dia` (the day's water mirror), `classifier._asignar_neblina` and `classify(..., neblina_mask=)` (the frozen second pass); experiment log `docs/cc/guarda_ndvi_neblina_2026-11-18.md` | Re-implemented from scratch (`classify/masks.py::haze_vegetation`, `hydro/bed.py::load_day_masks`, `classify/gmm.py::haze_pass`); `CLOUD_NDVI_MAX` and its measured sensitivity in `config.py` |
-| **Sentinel-1 method** (smol `sar/`, series v2026-12-17) | The author's OPERA RTC-S1 water-hyacinth method: CMR catalogue and pass grouping, Lee 3×3 at 30 m (ENL 3.74), VH threshold by orbit × level regime, MMU 0.25 ha, exposed-bed correction, DESC-only official figure; experiment logs `docs/sar/serie_v2026-12-17.md`, `opera_condiciones_2026-12-17.md`, `opera_directo_2026-12-17.md`, `decision_metodo_oficial_desc_2026-12-16.md`, `decisiones_fuente_regla_sar_2026-12-14.md` | **Planned** (#147): re-implemented from scratch with smolf's own hydrology; thresholds documented in `config.py` |
-| **Sentinel-1 reference series v2026-12-17** | The author's S1 series (911 passes of orbits 41/78, 2017-01-01 → 2026-12-14, 460 official DESC; frozen OPERA granules and content sha256 per pass) | **Planned, validation only:** a reduced extract becomes the S1 identity gate's reference (raw figures must match; corrected figures reported) |
+| **Sentinel-1 method** (smol `sar/`, series v2026-12-17) | The author's OPERA RTC-S1 water-hyacinth method: CMR catalogue and pass grouping, Lee 3×3 at 30 m (ENL 3.74), VH threshold by orbit × level regime, MMU 0.25 ha, exposed-bed correction, DESC-only official figure; experiment logs `docs/sar/serie_v2026-12-17.md`, `opera_condiciones_2026-12-17.md`, `opera_directo_2026-12-17.md`, `decision_metodo_oficial_desc_2026-12-16.md`, `decisiones_fuente_regla_sar_2026-12-14.md` | Re-implemented from scratch with smolf's own hydrology (#147: `sources/opera.py`, `classify/s1.py`, `s1/series.py`); thresholds documented in `config.py` (`S1Settings`) |
+| **Sentinel-1 reference series v2026-12-17** | The author's S1 series (911 passes of orbits 41/78, 2017-01-01 → 2026-12-14, 460 official DESC; frozen OPERA granules and content sha256 per pass) | **Validation only:** a reduced extract in `tests/reference/` (CC BY 4.0) is the reference of `smolf gate s1-identity` (raw figures, granules and sha256 must match; corrected figures reported). `smolf s1 series build --reference` takes its pass list and granules; it is never a classifier input |
 
 The reference copies used by the identity gate are the author's reduced
 validation extracts, with only the columns the gate reads — `fecha,
@@ -27,6 +27,14 @@ reference) and `tests/reference/serie_2017-01-01_2026-12-31_v2026-10-22.csv`
 without exposed-bed correction. The fixed 30-scene gate sample
 (`tests/reference/gate_scenes.csv`: `date, item_id, stratum`) was drawn
 from v2026-10-22; all 30 item ids are also in v2026-11-19.
+
+The Sentinel-1 extract
+`tests/reference/s1_serie_sar_2017-01-01_2026-12-14_v2026-12-17.csv`
+(911 passes) keeps only these columns: `fecha,
+item_id, orbita, area_lirio_ha, lirio_corr_ha, uso_oficial, flags,
+area_lirio_alt_ha, umbral_vh_db, regimen_cota, opera_granulos,
+opera_sha256`. Flags keep the author's Spanish codes; the gate maps them
+to smolf's (AGENTS.md glossary).
 
 ## Logistic growth study (2024 outbreak)
 
@@ -57,6 +65,6 @@ inputs in code; this is where they come from.
 ## Third-party data
 
 - Sentinel-2 L2A: Copernicus Sentinel data (ESA), via Microsoft Planetary Computer / Earth Search.
-- Sentinel-1 (planned, #147): OPERA L2 RTC-S1 (NASA/JPL-Caltech), from modified Copernicus Sentinel-1 data (ESA), distributed by the Alaska Satellite Facility DAAC; catalogue from NASA CMR.
+- Sentinel-1 (#147): OPERA L2 RTC-S1 (NASA/JPL-Caltech), from modified Copernicus Sentinel-1 data (ESA), distributed by the Alaska Satellite Facility DAAC; catalogue from NASA CMR.
 - Reservoir water level: public records of Mexico's National Hydrometric Information System (SIH).
 - JRC Global Surface Water v1.4 occurrence (Pekel et al., 2016), for the reservoir polygon and `data/hydro/gsw_occurrence_endho_v1_4_2021.tif`.

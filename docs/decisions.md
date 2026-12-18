@@ -633,5 +633,4 @@ enforced in this repo. Anything not implemented yet says **planned**.
   config hash does not move), the S1 series (`s1/series.py`, `smolf s1
   series build`) and its identity gate (`s1/gate.py`, `smolf gate
   s1-identity`, reference extract in `tests/reference/`); planned:
-  `smolf s1 derive`, `smolf export s1-viewer`,
-  `docs/provenance.md`.
+  `smolf s1 derive`, `smolf export s1-viewer`.

@@ -15,6 +15,10 @@ rules in `docs/decisions.md`.
 - `smolf s1 catalog` and `smolf s1 fetch`: the OPERA RTC-S1 passes over the
   reservoir from NASA CMR, read from ASF and cached with their granules and
   a content sha256 (#149; first stage of the Sentinel-1 path, #147).
+- `smolf s1 classify <pass>`: Sentinel-1 water/hyacinth classification of
+  one OPERA pass (Lee 3×3 at 30 m, VH threshold by orbit and level regime,
+  0.25 ha MMU) with the exposed-bed correction, `official_use` and quality
+  flags (#150).
 
 ## [0.17.2] - 2026-12-17
 

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-__all__ = ["PROJECT_ROOT", "Settings", "settings"]
+__all__ = ["PROJECT_ROOT", "S1Settings", "Settings", "s1_settings", "settings"]
 
 # WHY: anchor for every repo-relative default path, so `smolf` works no matter
 #   which directory it is invoked from (a bare "data/..." path resolves against
@@ -403,3 +403,104 @@ class Settings:
 
 
 settings = Settings()
+
+
+@dataclass(frozen=True)
+class S1Settings:
+    """Sentinel-1 (OPERA RTC-S1) parameters, apart from Settings.
+
+    Kept out of Settings on purpose: the optical series' config hash
+    covers every Settings field, and the S1 path must not move it
+    (docs/decisions.md 25). Every value is the author's (series
+    v2026-12-17); the identity gate checks them jointly.
+    """
+
+    # WHY: speckle makes single pixels flicker between water and mat.
+    # HOW: Lee 3x3 on OPERA's native 30 m grid (90 m, the author's 5x5 at
+    #   10 m rounded to 30 m pixels) with the ENL measured over open water
+    #   (median mean^2/var in 5x5 windows of 30 m with VH < -22 dB, 40
+    #   passes of the fitting years: 3.74). Leave-one-year-out against the
+    #   previous filter: DESC RMSE ratio 0.972 [0.959-0.981].
+    LEE_WINDOW: int = 3
+    LEE_ENL: float = 3.74
+
+    # WHY: floating vegetation raises VH volume scattering (about -15 to
+    #   -6 dB) over specular water (about -30 to -20 dB); the threshold
+    #   differs by orbit and by level regime (dry-season bed vs full).
+    # HOW: grid -22 to -14 dB every 0.5 dB, leave-one-year-out over the
+    #   fitting years (2017, 2018, 2020, 2021, 2023, 2024, 2026) against
+    #   PlanetScope and Sentinel-2 bed-corrected pairs within 24 h; the
+    #   value chosen in most folds (author, opera_condiciones_2026-12-17).
+    #   (orbit, regime) -> dB; regime EXPOSED_BED / FULL.
+    VH_THRESHOLD_DB: tuple[tuple[str, str, float], ...] = (
+        ("ASC", "EXPOSED_BED", -18.0),
+        ("DESC", "EXPOSED_BED", -18.0),
+        ("ASC", "FULL", -22.0),
+        ("DESC", "FULL", -15.5),
+    )
+
+    # WHY: without the day's SIH level the regime is unknown; a single
+    #   compromise threshold per orbit is used instead of guessing one.
+    # HOW: same procedure, one threshold per orbit: ASC -21.0 (4 of 7
+    #   folds); DESC ties -16.0 and -15.5 (3 of 7) and keeps -16.0.
+    VH_THRESHOLD_NO_LEVEL_DB: tuple[tuple[str, float], ...] = (
+        ("ASC", -21.0),
+        ("DESC", -16.0),
+    )
+
+    # WHY: the regime (and so the threshold) is EXPOSED_BED when the day's
+    #   expected bed exceeds this.
+    # HOW: the same number and definition as the author's PlanetScope
+    #   regime (88.5 % agreement with S2 soil > 50 ha over 468 scenes).
+    REGIME_BED_MIN_HA: float = 50.0
+
+    # WHY: near the regime cut a few hectares of level change the
+    #   threshold; such passes carry REGIME_LIMIT and the raw area with the
+    #   other regime's threshold.
+    # HOW: +/-20 ha around REGIME_BED_MIN_HA, both ends included (author).
+    REGIME_LIMIT_HA: tuple[float, float] = (30.0, 70.0)
+
+    # WHY: SAR cannot resolve patches below ~0.25 ha; smaller connected
+    #   patches are noise (Simpson et al., 2022).
+    # HOW: 25 pixels of 10 m, 8-connectivity.
+    MMU_PX: int = 25
+
+    # WHY: below this share of the reservoir with data the hectares are a
+    #   lower bound only (PARTIAL_COVERAGE).
+    # HOW: the optical FRAC_PUBLISHABLE.
+    VALID_FRAC_MIN: float = 0.95
+
+    # WHY: the VV-VH ratio does not classify but checks the result: water
+    #   and mat should separate and the mat keeps a ~6.5 dB signature.
+    # HOW: author's checks; below 1.5 separability -> RATIO_COHERENCE_LOW,
+    #   mat median below 4 dB -> RATIO_HYACINTH_ANOMALOUS.
+    RATIO_SEP_MIN: float = 1.5
+    RATIO_HYACINTH_MIN_DB: float = 4.0
+
+    # WHY: only the descending orbit (06:33 local) gives the official
+    #   figure; ASC (18:48 local) under-reads a large mat by ~110 ha and
+    #   places it ~750 m south-west (docs/decisions.md 25).
+    OFFICIAL_ORBIT: str = "DESC"
+
+    # WHY: DESC in the dry-season regime above this corrected area likely
+    #   over-reads (+114 ha against PlanetScope, n = 8, 2025 dry season).
+    DESC_DRY_LARGE_HA: float = 300.0
+
+    # WHY: DESC with a full reservoir above this corrected area likely
+    #   under-reads by ~50 ha (SAR/PS 0.93, n = 14): open water runs out.
+    DESC_MAT_HIGH_HA: float = 700.0
+
+    # WHY: diagnostic two-Gaussian fit on VH (dB); it no longer classifies.
+    # HOW: author's settings: fit on at most 50 000 pixels (seed 42), 3
+    #   initialisations, full covariance.
+    GMM_MAX_SAMPLES: int = 50_000
+    GMM_SEED: int = 42
+
+    def vh_threshold_db(self, orbit: str, regime: str) -> float:
+        """The VH threshold (dB) for an orbit and a level regime."""
+        if regime == "NO_LEVEL":
+            return dict(self.VH_THRESHOLD_NO_LEVEL_DB)[orbit]
+        return {(o, r): t for o, r, t in self.VH_THRESHOLD_DB}[(orbit, regime)]
+
+
+s1_settings = S1Settings()

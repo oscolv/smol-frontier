@@ -619,6 +619,12 @@ enforced in this repo. Anything not implemented yet says **planned**.
 - **Rejected:** S1 figures in `series.json`, `latest.json` or on the
   homepage; filling OPERA gaps with Planetary Computer passes (different
   thresholds); copying the author's hydrology inputs.
-- **Where in this repo:** planned: `sources/opera.py`, `classify/s1.py`,
-  the S1 series and `smolf gate s1-identity`, `smolf export s1-viewer`,
+- **Measured on the classifier (#150):** on the author's 911 cached
+  passes, `classify/s1.py` gives the same raw hectares, threshold,
+  alternative-regime hectares, `official_use` and flags on 911 of 911.
+  The corrected hectares differ on 57 passes by at most 0.02 ha (the
+  float64 bed comparison above): that is the corrected tolerance.
+- **Where in this repo:** `sources/opera.py`, `classify/s1.py`
+  (`S1Settings` in `config.py`, kept out of `Settings` so the optical
+  config hash does not move); planned: the S1 series and `smolf gate s1-identity`, `smolf export s1-viewer`,
   `docs/provenance.md`.

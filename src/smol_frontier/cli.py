@@ -852,5 +852,92 @@ def s1_fetch(
         raise typer.Exit(1)
 
 
+@s1_app.command("classify")
+def s1_classify(
+    item_id: Annotated[
+        str, typer.Argument(help="Pass id, e.g. S1B_T041_20210510T123332.")
+    ],
+) -> None:
+    """Classify one OPERA pass and correct it for exposed bed.
+
+    The pass comes from outputs/s1/catalog.csv, whose granules name the
+    bursts it needs: it is read from the S1 cache, or from ASF with the
+    Earthdata ~/.netrc when absent or lacking a catalogued burst, then
+    cached. A pass not in the catalogue is classified only from the cache.
+    Refuses (exit 2, nothing read) a pass after the last day of the local
+    SIH record: run 'smolf levels update' first. Exit 1 for an invalid or
+    unknown pass id and for a failed read.
+    """
+    from rasterio.errors import RasterioError
+
+    from smol_frontier.classify import s1 as s1_classify_mod
+
+    try:
+        s1_pass = opera.S1Pass.from_item_id(item_id)
+    except ValueError as exc:
+        typer.echo(f"error: {_one_line(exc)}", err=True)
+        raise typer.Exit(1)
+    try:
+        check_days_covered([s1_pass.date], last_day_with_level())
+    except StaleLevelsError as exc:
+        # Precondition refusal: nothing read or written, retry later (exit 2).
+        typer.echo(f"error: {_one_line(exc)}", err=True)
+        raise typer.Exit(2) from exc
+    catalog = _s1_catalog_path()
+    try:
+        catalogued = opera.read_catalog(catalog) if catalog.exists() else []
+        known = next((p for p in catalogued if p.item_id == item_id), None)
+        if known is not None:
+            # WHY: the catalogue's granules let ensure_pass re-read a cache
+            #   that lacks a burst and refuse an incomplete read.
+            s1_pass = known
+            bands = opera.ensure_pass(s1_pass)
+        else:
+            bands = opera.load_pass(item_id)
+        result = (
+            None if bands is None else s1_classify_mod.classify_pass(s1_pass, bands)
+        )
+    except (
+        requests.RequestException,
+        OSError,
+        ValueError,
+        RasterioError,
+        opera.IncompletePass,
+        opera.ForeignCache,
+    ) as exc:
+        typer.echo(f"error: {item_id}: {_one_line(exc)}", err=True)
+        raise typer.Exit(1)
+    if bands is None or result is None:  # not catalogued, not cached
+        typer.echo(
+            f"error: {item_id} is neither in {catalog} nor cached; run "
+            "'smolf s1 catalog' over its date",
+            err=True,
+        )
+        raise typer.Exit(1)
+    raw, bed = result.raw, result.bed
+    typer.echo(f"pass: {s1_pass.item_id} ({s1_pass.orbit}, {s1_pass.date})")
+    typer.echo(f"sha256: {opera.content_sha256(bands)}")
+    typer.echo(
+        f"method: {raw.method}; threshold: {raw.threshold_db} dB; regime: {result.regime}"
+    )
+    typer.echo(
+        f"hyacinth raw: {raw.hyacinth_ha:.2f} ha; valid fraction {raw.valid_frac:.3f}"
+    )
+    if bed.applied:
+        typer.echo(
+            f"hyacinth corrected: {bed.hyacinth_corrected_ha:.2f} ha "
+            f"(level {bed.level_m:.2f} m, expected bed {bed.expected_bed_ha:.2f} ha)"
+        )
+    else:
+        typer.echo(f"bed correction not applied: {bed.reason}")
+    if result.alt_hyacinth_ha is not None:
+        typer.echo(
+            f"raw with the other regime's threshold: {result.alt_hyacinth_ha:.2f} ha"
+        )
+    typer.echo(
+        f"official_use: {result.official_use}; flags: {'|'.join(result.flags) or '-'}"
+    )
+
+
 if __name__ == "__main__":
     app()

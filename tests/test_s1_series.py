@@ -212,6 +212,33 @@ def test_gate_fails_on_a_flag_a_raw_area_or_a_missing_pass(s1_env):
     assert "FAIL" in s1_gate.render(result, run / s1_series.SERIES_CSV, None)
 
 
+def test_cli_gate_writes_its_report_and_exits_1_on_a_raw_difference(
+    s1_env, monkeypatch
+):
+    from typer.testing import CliRunner
+
+    from smol_frontier.cli import app
+
+    monkeypatch.setattr(paths, "gate_dir", lambda: s1_env.parent / "gate")
+    monkeypatch.setattr(s1_gate, "load_reference", lambda: _subset(_IDS))
+    good = s1_series.build_s1_run(_passes(), run_id="r1", process_fn=_row)
+    bad = s1_series.build_s1_run(
+        _passes(),
+        run_id="r2",
+        process_fn=lambda p: _row(p, official_use=not _REF[p.item_id]["official_use"]),
+    )
+
+    result = CliRunner().invoke(app, ["gate", "s1-identity", "--run", str(good)])
+    assert result.exit_code == 0
+    assert "**PASS**" in result.output
+    assert len(list((s1_env.parent / "gate").glob("s1_identity_*.md"))) == 1
+
+    result = CliRunner().invoke(app, ["gate", "s1-identity", "--run", str(bad)])
+    assert result.exit_code == 1
+    assert "**FAIL**" in result.output
+    assert "official_use" in result.output
+
+
 def test_cli_gate_without_a_run_exits_1(s1_env):
     from typer.testing import CliRunner
 

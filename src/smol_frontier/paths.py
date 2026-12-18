@@ -26,6 +26,8 @@ __all__ = [
     "maps_dir",
     "outputs_dir",
     "publish_dir",
+    "s1_cache_dir",
+    "s1_dir",
     "series_dir",
 ]
 
@@ -83,6 +85,16 @@ def cache_dir() -> Path:
     if root is not None:
         return root / "cache"
     return PROJECT_ROOT / "data/cache"
+
+
+def s1_cache_dir() -> Path:
+    """Cache of the Sentinel-1 OPERA passes (gitignored)."""
+    return cache_dir() / "s1"
+
+
+def s1_dir() -> Path:
+    """Root of the Sentinel-1 outputs (catalogue, series, derived, viewer)."""
+    return outputs_dir() / "s1"
 
 
 def series_dir() -> Path:

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated
 
 import numpy as np
+import requests
 import typer
 
 from smol_frontier import __version__, paths
@@ -58,6 +59,7 @@ from smol_frontier.series import (
     build_run,
     new_run_id,
 )
+from smol_frontier.sources import opera
 from smol_frontier.sources.radiometry import AnomalousProduct
 from smol_frontier.sources.stac import (
     AllBackendsFailed,
@@ -752,6 +754,102 @@ def analysis_logistic(
         typer.echo(f"refused: {_one_line(exc)}", err=True)
         raise typer.Exit(exc.exit_code)
     typer.echo(f"analysed: {out_dir}")
+
+
+s1_app = typer.Typer(
+    help="Sentinel-1 (OPERA RTC-S1) path for the digital twin; see docs/decisions.md 25."
+)
+app.add_typer(s1_app, name="s1")
+
+
+def _s1_catalog_path() -> Path:
+    return paths.s1_dir() / "catalog.csv"
+
+
+@s1_app.command("catalog")
+def s1_catalog(
+    start: Annotated[datetime, typer.Option("--start", formats=["%Y-%m-%d"])],
+    end: Annotated[datetime, typer.Option("--end", formats=["%Y-%m-%d"])],
+) -> None:
+    """List the OPERA passes over the reservoir from NASA CMR.
+
+    Adds the passes found between --start and --end to
+    outputs/s1/catalog.csv (one row per pass: UTC date, time, orbit, track,
+    item id, platform and its granules). A pass already catalogued keeps
+    its row, so a later or narrower run never drops or re-keys a pass;
+    delete the file to rebuild it. Only CMR is contacted. Exit 1 if CMR
+    cannot be reached.
+    """
+    try:
+        passes = opera.search_passes(start.date(), end.date())
+    except requests.RequestException as exc:
+        typer.echo(f"error: CMR unreachable: {_one_line(exc)}", err=True)
+        raise typer.Exit(1)
+    path = _s1_catalog_path()
+    existing = opera.read_catalog(path) if path.exists() else []
+    catalogue = opera.merge_catalog(existing, passes)
+    opera.write_catalog(catalogue, path)
+    by_orbit = {o: sum(p.orbit == o for p in catalogue) for o in ("DESC", "ASC")}
+    typer.echo(
+        f"catalog: {len(passes)} passes found, {len(catalogue) - len(existing)} "
+        f"new; {len(catalogue)} catalogued (DESC {by_orbit['DESC']}, "
+        f"ASC {by_orbit['ASC']}) -> {path}"
+    )
+
+
+@s1_app.command("fetch")
+def s1_fetch(
+    workers: Annotated[
+        int, typer.Option("--workers", min=1, help="Parallel pass downloads.")
+    ] = 4,
+) -> None:
+    """Cache every catalogued pass that is not cached yet.
+
+    Reads outputs/s1/catalog.csv (run 's1 catalog' first) and stores one
+    npz per pass under cache/s1/passes/ with its granules; needs NASA
+    Earthdata credentials in ~/.netrc. A cached pass that lacks a burst the
+    catalogue lists, or whose npz is unreadable, is read again; a foreign
+    npz is reported, not overwritten. A pass whose bursts CMR no longer
+    lists in full is not cached and is reported. Exit 1 if any pass failed.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    catalog = _s1_catalog_path()
+    if not catalog.exists():
+        typer.echo(
+            f"error: no catalogue at {catalog}; run 'smolf s1 catalog'", err=True
+        )
+        raise typer.Exit(1)
+    passes = opera.read_catalog(catalog)
+    todo = [p for p in passes if not opera.is_cached(p)]
+    typer.echo(f"fetch: {len(passes) - len(todo)} cached, {len(todo)} to read")
+    failed = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(opera.ensure_pass, p): p for p in todo}
+        try:
+            for done, future in enumerate(as_completed(futures), start=1):
+                s1_pass = futures[future]
+                try:
+                    bands = future.result()
+                except Exception as exc:  # noqa: BLE001 - report every pass, keep going
+                    failed += 1
+                    typer.echo(
+                        f"[{done}/{len(todo)}] {s1_pass.item_id} "
+                        f"FAILED: {_one_line(exc)}"
+                    )
+                    continue
+                typer.echo(
+                    f"[{done}/{len(todo)}] {s1_pass.item_id} "
+                    f"{opera.content_sha256(bands)[:12]}"
+                )
+        except BaseException:
+            # WHY: on Ctrl-C drop the queued passes; leaving the with-block
+            #   would otherwise read every one of them before exiting.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+    if failed:
+        typer.echo(f"error: {failed} passes failed", err=True)
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

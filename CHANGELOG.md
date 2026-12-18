@@ -10,6 +10,12 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `smolf s1 catalog` and `smolf s1 fetch`: the OPERA RTC-S1 passes over the
+  reservoir from NASA CMR, read from ASF and cached with their granules and
+  a content sha256 (#149; first stage of the Sentinel-1 path, #147).
+
 ## [0.17.2] - 2026-12-17
 
 Contract: schema 3.6.0, unchanged (published maps show less soil and more

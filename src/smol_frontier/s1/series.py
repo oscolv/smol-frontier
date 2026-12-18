@@ -25,7 +25,13 @@ from smol_frontier.aoi import reservoir_area_ha
 from smol_frontier.classify import s1 as s1c
 from smol_frontier.config import s1_settings
 from smol_frontier.hydro.levels import check_days_covered, last_day_with_level
-from smol_frontier.series import input_hashes, new_run_id, sha256_file, utc_now
+from smol_frontier.series import (
+    config_hash,
+    input_hashes,
+    new_run_id,
+    sha256_file,
+    utc_now,
+)
 from smol_frontier.sources import opera
 from smol_frontier.sources.opera import S1Pass
 
@@ -34,6 +40,7 @@ __all__ = [
     "SERIES_CSV",
     "S1RunRefused",
     "build_s1_run",
+    "is_complete",
     "latest_run_dir",
     "pass_row",
     "s1_config_hash",
@@ -88,6 +95,12 @@ def s1_config_hash() -> str:
     """sha256 of the S1 settings and the rule label (canonical JSON)."""
     dump = {"rule": s1c.RULE, **asdict(s1_settings)}
     text = json.dumps(dump, sort_keys=True, separators=(",", ":"), default=list)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _passes_sha256(passes: Iterable[S1Pass]) -> str:
+    """sha256 of the requested passes (item id and granules), order-free."""
+    text = "\n".join(sorted(f"{p.item_id}|{';'.join(p.granules)}" for p in passes))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -177,17 +190,22 @@ def _process(s1_pass: S1Pass) -> dict[str, object]:
     return pass_row(s1c.classify_pass(s1_pass, bands), bands)
 
 
+def is_complete(run_dir: Path) -> bool:
+    """True when the run's manifest says complete and its series CSV exists."""
+    manifest = run_dir / MANIFEST
+    return (
+        manifest.exists()
+        and json.loads(manifest.read_text())["status"] == "complete"
+        and (run_dir / SERIES_CSV).exists()
+    )
+
+
 def latest_run_dir(root: Path | None = None) -> Path | None:
     """The newest complete S1 run directory, or None."""
     base = root or paths.s1_dir() / "series"
     if not base.exists():
         return None
-    done = [
-        d
-        for d in sorted(base.iterdir())
-        if (d / MANIFEST).exists()
-        and json.loads((d / MANIFEST).read_text())["status"] == "complete"
-    ]
+    done = [d for d in sorted(base.iterdir()) if is_complete(d)]
     return done[-1] if done else None
 
 
@@ -205,7 +223,8 @@ def build_s1_run(
 
     Refuses before any work: days after the local SIH record
     (StaleLevelsError), passes missing from the S1 cache, and a resume
-    whose S1 settings or hydrology inputs differ from the run's. A pass
+    whose settings (S1 and the optical ones the bed correction reads),
+    hydrology inputs or requested passes differ from the run's. A pass
     that fails mid-run is recorded as an error and leaves the run
     "incomplete" (no CSV).
     """
@@ -220,18 +239,30 @@ def build_s1_run(
     run_id = run_id or new_run_id()
     run_dir = root / run_id
     records_dir = run_dir / "passes"
+    # WHY config_hash: correct_bed reads optical Settings (the cushion model,
+    #   the class codes), so they shape the corrected hectares and flags too.
+    # WHY passes_sha256: records are keyed by item id only; a resume over
+    #   another pass list (catalogue vs reference, grown bursts) would mix.
     fingerprint = {
         "smolf_version": __version__,
         "s1_config_hash": s1_config_hash(),
+        "config_hash": config_hash(),
         "inputs": input_hashes(),
+        "passes_sha256": _passes_sha256(passes),
     }
     manifest_path = run_dir / MANIFEST
     if resume:
         if not manifest_path.exists():
             raise S1RunRefused(f"no run {run_id} to resume under {root}")
         previous = json.loads(manifest_path.read_text())
-        if previous["fingerprint"] != fingerprint:
-            raise S1RunRefused(f"run {run_id} was built with other settings or inputs")
+        differ = sorted(
+            k for k in fingerprint if previous["fingerprint"].get(k) != fingerprint[k]
+        )
+        if differ:
+            raise S1RunRefused(
+                f"run {run_id} was built with other settings or inputs "
+                f"({', '.join(differ)} differ)"
+            )
     elif run_dir.exists():
         raise S1RunRefused(f"run {run_id} already exists; pass --resume")
     records_dir.mkdir(parents=True, exist_ok=True)
@@ -248,28 +279,36 @@ def build_s1_run(
     _atomic_write(
         manifest_path, (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     )
+    # WHY: a resume that ends incomplete must not leave the previous
+    #   completion's CSV beside a manifest that no longer vouches for it.
+    (run_dir / SERIES_CSV).unlink(missing_ok=True)
 
     todo = [p for p in passes if not (records_dir / f"{p.item_id}.json").exists()]
     errors: list[str] = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(process_fn, p): p for p in todo}
-        for done, future in enumerate(as_completed(futures), start=1):
-            s1_pass = futures[future]
-            try:
-                row = future.result()
-            except Exception as exc:  # noqa: BLE001 - one pass never stops the run
-                errors.append(f"{s1_pass.item_id}: {exc}")
-                if progress:
-                    progress(f"[{done}/{len(todo)}] {s1_pass.item_id} ERROR {exc}")
-                continue
-            _atomic_write(
-                records_dir / f"{s1_pass.item_id}.json",
-                json.dumps(row, sort_keys=True).encode(),
-            )
-            if progress:
-                progress(
-                    f"[{done}/{len(todo)}] {s1_pass.item_id} {row['hyacinth_raw_ha']} ha"
+        try:
+            for done, future in enumerate(as_completed(futures), start=1):
+                s1_pass = futures[future]
+                try:
+                    row = future.result()
+                except Exception as exc:  # noqa: BLE001 - one pass never stops the run
+                    errors.append(f"{s1_pass.item_id}: {exc}")
+                    if progress:
+                        progress(f"[{done}/{len(todo)}] {s1_pass.item_id} ERROR {exc}")
+                    continue
+                _atomic_write(
+                    records_dir / f"{s1_pass.item_id}.json",
+                    json.dumps(row, sort_keys=True).encode(),
                 )
+                if progress:
+                    raw_ha = row["hyacinth_raw_ha"]
+                    progress(f"[{done}/{len(todo)}] {s1_pass.item_id} {raw_ha} ha")
+        except BaseException:
+            # WHY: on Ctrl-C drop the queued passes; leaving the with-block
+            #   would otherwise classify every one of them before exiting.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
     manifest["finished_utc"] = utc_now()
     manifest["errors"] = errors

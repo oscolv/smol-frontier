@@ -1023,7 +1023,7 @@ def gate_s1_identity(
     from smol_frontier.s1 import series as s1_series
 
     run_dir = run or s1_series.latest_run_dir()
-    if run_dir is None or not (run_dir / s1_series.SERIES_CSV).exists():
+    if run_dir is None or not s1_series.is_complete(run_dir):
         typer.echo(
             "error: no complete S1 run; run 'smolf s1 series build --reference'",
             err=True,

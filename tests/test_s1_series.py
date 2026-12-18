@@ -2,6 +2,7 @@
 
 import csv
 import json
+import time
 from datetime import date
 
 import pytest
@@ -116,6 +117,54 @@ def test_build_refuses_stale_levels_and_uncached_passes(s1_env, monkeypatch):
     monkeypatch.setattr(s1_series, "last_day_with_level", lambda: date(2026, 12, 31))
     with pytest.raises(s1_series.S1RunRefused, match="not cached"):
         s1_series.build_s1_run(_passes())
+
+
+def test_resume_refuses_another_pass_list_or_optical_settings(s1_env, monkeypatch):
+    s1_series.build_s1_run(_passes(_IDS[:2]), run_id="r1", process_fn=_row)
+    with pytest.raises(s1_series.S1RunRefused, match="passes_sha256"):
+        s1_series.build_s1_run(_passes(), run_id="r1", resume=True, process_fn=_row)
+    monkeypatch.setattr(s1_series, "config_hash", lambda: "other")
+    with pytest.raises(s1_series.S1RunRefused, match="config_hash"):
+        s1_series.build_s1_run(
+            _passes(_IDS[:2]), run_id="r1", resume=True, process_fn=_row
+        )
+
+
+def test_a_resume_that_ends_incomplete_drops_the_previous_csv(s1_env):
+    from typer.testing import CliRunner
+
+    from smol_frontier.cli import app
+
+    run = s1_series.build_s1_run(_passes(), run_id="r1", process_fn=_row)
+    (run / "passes" / f"{_IDS[1]}.json").unlink()
+
+    def fail(s1_pass):
+        raise OSError("read failed")
+
+    s1_series.build_s1_run(_passes(), run_id="r1", resume=True, process_fn=fail)
+    assert not (run / s1_series.SERIES_CSV).exists()
+    assert not s1_series.is_complete(run)
+    result = CliRunner().invoke(app, ["gate", "s1-identity", "--run", str(run)])
+    assert result.exit_code == 1
+    assert "no complete S1 run" in result.output
+
+
+def test_an_interrupt_cancels_the_queued_passes(s1_env):
+    ids = list(_REF)[:40]
+    calls = []
+
+    def interrupted(s1_pass):
+        calls.append(s1_pass.item_id)
+        if len(calls) == 1:
+            raise KeyboardInterrupt
+        time.sleep(0.02)
+        return _row(s1_pass)
+
+    with pytest.raises(KeyboardInterrupt):
+        s1_series.build_s1_run(
+            _passes(ids), run_id="r1", workers=1, process_fn=interrupted
+        )
+    assert len(calls) < len(ids)
 
 
 def _subset(ids):

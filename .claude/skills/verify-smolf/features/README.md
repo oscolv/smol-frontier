@@ -36,4 +36,4 @@ Each feature file has an H1, one paragraph, then exactly four H2s: `Sub-features
 - [Logistic study](./analysis.md): `smolf analysis logistic`, the 2024 outbreak's growth fit with its figures, from a finished publish of the same release, with its refusals and exit codes 2–4.
 - [Daily job](./daily-job.md): `levels update` then `series build --extend` then `publish`, from a read-only checkout.
 
-Not mapped yet: `smolf fetch`, `smolf gate identity` (needs ~468 scenes and writes a report), `smolf hydro curve` and `smolf hydro flood-map` (maintenance commands that write committed inputs; never run them from a verification run).
+Not mapped yet: the Sentinel-1 path (`smolf s1 catalog`, `s1 fetch`, `s1 classify`, `s1 series build`, `s1 derive`, `smolf export s1-viewer`, `smolf gate s1-identity`), `smolf fetch`, `smolf gate identity` (needs ~468 scenes and writes a report), `smolf hydro curve` and `smolf hydro flood-map` (maintenance commands that write committed inputs; never run them from a verification run).

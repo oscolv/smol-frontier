@@ -4,7 +4,7 @@ This directory is the maintained source for verifying what `smolf` users observe
 
 ## Baseline preconditions
 
-- A run created with `smolf-verify new --ref <commit> --shared-cache`, so the checkout is read-only and the cache is warm.
+- A run created with `smolf-verify new --ref <commit> --shared-cache`, so the checkout is read-only and the cache is warm. The Sentinel-1 features use a run without `--shared-cache`.
 - `smolf-verify doctor "$RUN" --net` reports `git: clean`, `checkout: read-only`, and 200 for every catalog the feature uses.
 - Never point a run at someone else's `SMOLF_DATA_DIR`, and never run two `series build` runs on one shared cache at once.
 
@@ -34,6 +34,7 @@ Each feature file has an H1, one paragraph, then exactly four H2s: `Sub-features
 - [Publish the contract](./publish.md): `latest.json`, `series.json`, `publish.json`, the latest map and the exposed-bed example maps, with its refusals.
 - [Downloads](./export.md): `smolf export series-csv` (bundle with the reservoir outline and hydrology inputs zips), `smolf export maps` (one map per scene) and `smolf export viewer` (one photo, rendered map and figures folder per scene) from a finished publish of the same release, with their refusals.
 - [Logistic study](./analysis.md): `smolf analysis logistic`, the 2024 outbreak's growth fit with its figures, from a finished publish of the same release, with its refusals and exit codes 2–4.
+- [Sentinel-1 series](./sentinel-1.md): `smolf s1 catalog`, `fetch`, `classify`, `series build` and `derive`, `smolf gate s1-identity` and `smolf export s1-viewer`, in a run without the shared cache.
 - [Daily job](./daily-job.md): `levels update` then `series build --extend` then `publish`, from a read-only checkout.
 
-Not mapped yet: the Sentinel-1 path (`smolf s1 catalog`, `s1 fetch`, `s1 classify`, `s1 series build`, `s1 derive`, `smolf export s1-viewer`, `smolf gate s1-identity`), `smolf fetch`, `smolf gate identity` (needs ~468 scenes and writes a report), `smolf hydro curve` and `smolf hydro flood-map` (maintenance commands that write committed inputs; never run them from a verification run).
+Not mapped yet: `smolf fetch`, `smolf gate identity` (needs ~468 scenes and writes a report), `smolf hydro curve` and `smolf hydro flood-map` (maintenance commands that write committed inputs; never run them from a verification run).

@@ -154,15 +154,14 @@ Method and design rules live in `docs/method.md` and `docs/decisions.md`.
 Any change that moves these must be flagged, not silently accepted
 (`tests/test_regression_scenes.py` guards them when the scenes are cached):
 
-Moved by #69 (haze rescue, v0.8.0; author's reference v2026-11-19). The
-regression helper passes the day's water mirror, as `smolf classify` does:
+With the haze rescue on (author's reference v2026-11-19). The regression
+helper passes the day's water mirror, as `smolf classify` does:
 
 - 2026-10-12: hyacinth 824.63 ha (dense 350.24, interface 474.39), of which
-  6.29 under haze; water 415.96, soil 0.01 (415.86 / 0.11 before #141),
-  65.36 % of 1261.75 ha; light
+  6.29 under haze; water 415.96, soil 0.01, 65.36 % of 1261.75 ha; light
   GOOD; regime clean; exposed bed: applied, nothing removed. (Author:
-  824.63 = dense 347.49 + interface 477.14, haze 6.29; same total, the
-  dense/interface split gap predates #69.)
+  824.63 = dense 347.49 + interface 477.14, haze 6.29; same total, a
+  known gap in the dense/interface split.)
 - 2024-06-09 (deep dry season, level 2004.60 m): raw 434.21 ha (1.96
   under haze) → corrected 15.70 ha (margin 2005.54 m, expected bed
   696.80 ha, removed 418.51 ha); light GOOD; regime EXPOSED_BED. (Earth
@@ -173,9 +172,8 @@ regression helper passes the day's water mirror, as `smolf classify` does:
 - 2026-11-08 (Earth Search): 780.95 ha, 61.89 %, 49.96 under haze; light
   GOOD.
 - 2026-12-16 (level 2017.94 m; needs the refreshed level record):
-  hyacinth 817.38 ha; water 440.05, soil 3.05 (317.35 / 125.75 before
-  #141); light GOOD; regime clean.
-- With `mirror=None` (rescue off) the v2026-10-22 values still hold:
+  hyacinth 817.38 ha; water 440.05, soil 3.05; light GOOD; regime clean.
+- With `mirror=None` (rescue off) the v2026-10-22 values hold:
   2026-10-12 818.34 ha (dense 350.24, interface 468.10, 64.86 %);
   2024-06-09 raw 432.25 → corrected 13.74 ha (author 432.38 → 13.73).
 - `data/hydro/ENDHD.csv` sha256 `0bcfb0f0…` (committed refresh through

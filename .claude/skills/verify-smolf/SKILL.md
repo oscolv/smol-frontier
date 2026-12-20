@@ -1,6 +1,6 @@
 ---
 name: verify-smolf
-description: Drive the real `smolf` CLI (smol-frontier, water-hyacinth series for the Endhó reservoir) end to end and capture proof — classify a day, refresh SIH levels, build the series, publish the contract, export the download bundle, the per-scene maps or the per-date viewer archive, fit the 2024 logistic study, or run the whole daily job from a read-only checkout. Use it to verify a change works in the real CLI, not just in pytest.
+description: Drive the real `smolf` CLI (smol-frontier, water-hyacinth series for the Endhó reservoir) end to end and capture proof — classify a day, refresh SIH levels, build the series, publish the contract, export the download bundle, the per-scene maps or the per-date viewer archive, fit the 2024 logistic study, build the Sentinel-1 series, or run the whole daily job from a read-only checkout. Use it to verify a change works in the real CLI, not just in pytest.
 ---
 
 # Verify smolf
@@ -19,7 +19,7 @@ RUN=$($V new --ref HEAD --shared-cache)  # prints the run dir
 ```
 
 - `--ref <commit>` checks the commit out into `$RUN/checkout` as a git worktree, runs `uv sync --frozen` there, and makes it read-only (`chmod -R a-w`). That is the production shape: code read-only, all writes under `SMOLF_DATA_DIR`. Without `--ref` the run uses the repo's own `.venv/bin/smolf` and checkout (writable). Commit first: `--ref` checks out committed code only. A `--ref` that does not name a commit exits 2 and creates nothing. A later failure (`uv sync --frozen`, or no smolf binary: a worktree without `uv sync` has none, so run `new` without `--ref` only from a synced checkout) exits non-zero and removes the half-made run, its worktree included, printing `new failed; removed <run>`.
-- `--shared-cache` symlinks `$RUN/data/cache` to the scene cache (about 480 scenes, ~1.4 MB each). It uses the current checkout's `data/cache`, or the main checkout's when you run from a git worktree without one. When neither exists, `new` exits 2 and creates nothing. Without it the first `series build` downloads every scene (about an hour). Never run two builds against the same shared cache at once: cache files are written in place.
+- `--shared-cache` symlinks `$RUN/data/cache` to the scene cache (about 480 scenes, ~1.4 MB each). It uses the current checkout's `data/cache`, or the main checkout's when you run from a git worktree without one. When neither exists, `new` exits 2 and creates nothing. Without it the first `series build` downloads every scene (about an hour). Never run two builds against the same shared cache at once: cache files are written in place. Do not use it for the Sentinel-1 features (see [sentinel-1.md](features/sentinel-1.md)): `s1 fetch` would write its passes into the real checkout's `data/cache/`.
 - Ready means `doctor` shows the healthy lines below, not only that it exits 0. No seed step: an empty data dir is valid. Readers fall back to the committed level record until `levels update` writes `$RUN/data/hydro/ENDHD.csv`.
 
 ## Doctor
@@ -28,7 +28,7 @@ RUN=$($V new --ref HEAD --shared-cache)  # prints the run dir
 $V doctor "$RUN" --net
 ```
 
-Read-only. It needs `smolf: <version>` (the CLI validates `SMOLF_DATA_DIR` on every command), `git: clean`, and, for real-network features, HTTP 200 from Earth Search, Planetary Computer and the SIH. It exits 1 only for `smolf: FAIL`, a broken cache link, or an unreadable User-Agent (`net: SKIP`); `git: DIRTY` and a failed network probe still exit 0, so read the lines. Act on what it says:
+Read-only. It needs `smolf: <version>` (the CLI validates `SMOLF_DATA_DIR` on every command), `git: clean`, and, for real-network features, HTTP 200 from Earth Search, Planetary Computer, the SIH and, for Sentinel-1, NASA CMR. It exits 1 only for `smolf: FAIL`, a broken cache link, or an unreadable User-Agent (`net: SKIP`); `git: DIRTY` and a failed network probe still exit 0, so read the lines. Act on what it says:
 
 - `git: DIRTY` lists every change, but a series run records `dirty: true` only for changes outside the hashed hydrology inputs (`data/hydro/ENDHD.csv`, the stage–area curve, the flood-stage map, their sidecars). A run with `dirty: true` is refused by `publish` with exit 2. Commit or use `--ref`.
 - `smolf: FAIL ... must be an absolute path outside the checkout` (relative value) or `... must be outside the checkout (<path>)` (value inside it) means a bad `SMOLF_DATA_DIR`.
@@ -47,7 +47,7 @@ $V hectares "$RUN" <classified.tif>           # per-class hectares of a written 
 
 Two `run` options inject into smolf's Python for that one command only, through a `sitecustomize.py` written to `$RUN/inject/`:
 
-- `--block-host <host>` (repeatable) makes DNS fail for that host at `socket.getaddrinfo`, which is where a real outage surfaces. Use `earth-search.aws.element84.com` to simulate Earth Search down. It covers Python HTTP (STAC API, Planetary Computer signing, the SIH), not GDAL/curl reads of scene files. Proof that the block caused the failure: `.err` contains `blocked by smolf-verify`, except for publish, which cuts the reason at 300 characters (see publish.md).
+- `--block-host <host>` (repeatable) makes DNS fail for that host at `socket.getaddrinfo`, which is where a real outage surfaces. Use `earth-search.aws.element84.com` to simulate Earth Search down. It covers Python HTTP (STAC API, Planetary Computer signing, the SIH, CMR), not GDAL/curl reads of scene files. Proof that the block caused the failure: `.err` contains `blocked by smolf-verify`, except for publish, which cuts the reason at 300 characters (see publish.md).
 - `--log-level INFO` turns on smolf's own log, which the CLI never configures (by default only WARNING and above reach stderr). The feature recipes, with exact commands and expected values, are in [`features/`](features/README.md).
 
 ## Evidence

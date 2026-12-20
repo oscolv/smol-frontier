@@ -13,7 +13,7 @@
 #   smolf-verify run <run> <feature-id> [--block-host H]... [--log-level L] -- <smolf args>
 #                                                       run smolf, record evidence;
 #                                                       --block-host fails DNS for H in
-#                                                       Python (STAC API, PC signing, SIH);
+#                                                       Python (STAC API, PC signing, SIH, CMR);
 #                                                       --log-level shows smolf's log at L
 #   smolf-verify hectares <run> <geotiff>               per-class hectares of a map (class 5 too when published)
 #   smolf-verify cleanup <run>                          remove checkout and data, keep evidence
@@ -151,7 +151,8 @@ cmd_doctor() {
     else
       for url in https://earth-search.aws.element84.com/v1 \
                  https://planetarycomputer.microsoft.com/api/stac/v1 \
-                 https://sih.conagua.gob.mx/basedatos/Presas/ENDHD.csv; do
+                 https://sih.conagua.gob.mx/basedatos/Presas/ENDHD.csv \
+                 'https://cmr.earthdata.nasa.gov/search/collections.json?short_name=OPERA_L2_RTC-S1_V1'; do
         # Keep curl's HTTP code and its exit status apart: a failure after the
         # last response (time limit, redirect loop) must not corrupt the code.
         code=$(curl -s -o /dev/null -m 20 -L -b "" -A "$ua" -w '%{http_code}' "$url") && rc=0 || rc=$?

@@ -10,6 +10,13 @@ rules in `docs/decisions.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `smolf export maps --help` lists all 11 `index.csv` columns and says that
+  unchanged maps are kept across runs; `smolf export series-csv --help`
+  mentions `series_s1.csv`. The README lists `smolf analysis logistic`, the
+  Sentinel-1 commands and their folders under `SMOLF_DATA_DIR`.
+
 ## [0.18.0] - 2026-12-17
 
 Contract: schema 3.7.0, changed (new S1 viewer schemas; series.json and

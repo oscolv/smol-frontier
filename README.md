@@ -131,9 +131,17 @@ To classify a recent day, run `uv run smolf levels update` first.
 | `smolf series build` | Build the hyacinth time series. `--extend` adds scenes from 2026-10-13 on that the reference series lacks. `--resume <run_id>` continues an interrupted run. |
 | `smolf gate identity` | Compare a 30-scene sample with the reference series. `--all` compares every scene. `--baseline` turns the haze rescue off and compares with the earlier series v2026-10-22. |
 | `smolf publish --latest` | Publish the newest complete series run. `--run <run_id>` names a run instead. |
-| `smolf export series-csv` | Write the download bundle of the publish into `outputs/downloads/`: two CSV files, a README in English and in Spanish, the reservoir outline as a zipped shapefile, and a checksum file. See [`docs/downloads.md`](docs/downloads.md). |
+| `smolf export series-csv` | Write the download bundle of the publish into `outputs/downloads/`: two CSV files, a README in English and in Spanish, the reservoir outline as a zipped shapefile, the hydrology inputs as a zip, `series_s1.csv` when a complete Sentinel-1 series exists, and a checksum file. See [`docs/downloads.md`](docs/downloads.md). |
 | `smolf export maps` | Write one classified GeoTIFF per scene of the publish into `outputs/maps/`, with an index and a checksum file. It needs the scene cache. See [`docs/downloads.md`](docs/downloads.md). |
 | `smolf export viewer` | Write the per-date viewer archive into `outputs/viewer/`: one folder per scene with the photo, the rendered class map and its figures, including wet biomass. It needs the scene cache and the network. See [`docs/downloads.md`](docs/downloads.md). |
+| `smolf analysis logistic` | Fit the logistic growth of the 2024 outbreak from the publish and write the study, with its figures, into `outputs/analysis/logistic_2024/`. See [`docs/method.md`](docs/method.md) §12. |
+| `smolf s1 catalog` | List the Sentinel-1 (OPERA RTC-S1) passes between `--start` and `--end` into `outputs/s1/catalog.csv`. |
+| `smolf s1 fetch` | Download every catalogued pass that is not cached yet into `cache/s1/passes/`. It needs NASA Earthdata credentials in `~/.netrc`. |
+| `smolf s1 classify <pass id>` | Classify one Sentinel-1 pass and print the summary. |
+| `smolf s1 series build` | Build the Sentinel-1 series from the cached passes. `--reference` uses the author's 911 reference passes. |
+| `smolf s1 derive` | Write the DESC medians and the presence heatmap of a Sentinel-1 run into `outputs/s1/derived/`. |
+| `smolf gate s1-identity` | Compare a Sentinel-1 series run with the author's 911 reference passes. |
+| `smolf export s1-viewer` | Write the Sentinel-1 per-date viewer archive into `outputs/s1/viewer/`. |
 | `smolf version` | Print the package version. |
 
 Prefix each command with `uv run`. Run `uv run smolf <command> --help` for
@@ -169,6 +177,9 @@ With `SMOLF_DATA_DIR` set, every write goes under that folder:
 | `outputs/downloads/` | The download bundle written by `smolf export series-csv`. |
 | `outputs/maps/` | The per-scene maps written by `smolf export maps`. |
 | `outputs/viewer/` | The per-date viewer archive written by `smolf export viewer`. |
+| `outputs/analysis/logistic_2024/` | The logistic study written by `smolf analysis logistic`. |
+| `outputs/s1/` | The Sentinel-1 catalogue, series runs, DESC medians and viewer archive. |
+| `cache/s1/passes/` | Downloaded Sentinel-1 passes. |
 | `outputs/identity_gate/` | Identity gate reports. |
 | `hydro/ENDHD.csv` and `hydro/ENDHD.csv.json` | The refreshed SIH level record and its provenance file. |
 
@@ -180,7 +191,8 @@ The three steps do not run the exports. Run `smolf export series-csv`,
 `smolf export maps` or `smolf export viewer` after `smolf publish` to
 refresh each one. `export maps` and `export viewer` need the scene cache
 that the build filled, and `export viewer` also needs network access for
-the photos.
+the photos. They do not run `smolf analysis logistic` or any Sentinel-1
+command either.
 
 `smolf series build` uses these exit codes, so a scheduler can decide what
 to do next:

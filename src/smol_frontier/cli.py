@@ -607,7 +607,9 @@ def export_series_csv(
     column dictionary), LEEME.txt (the same in Spanish),
     reservoir_outline.zip (the reservoir polygon as a shapefile),
     hydro_inputs.zip (the committed hydrology inputs and the SIH level
-    record as is) and SHA256SUMS (for `sha256sum -c`).
+    record as is), series_s1.csv (only when the data directory holds a
+    complete Sentinel-1 series run that passes its checks; otherwise it is
+    left out with a warning) and SHA256SUMS (for `sha256sum -c`).
 
     Reads the published contract, the committed AOI polygon (which must
     give latest.json's reservoir area), the committed data/hydro inputs and
@@ -644,11 +646,14 @@ def export_maps_command(
     """Write one classified GeoTIFF per scene of a finished publish.
 
     <date>_<item_id>.tif (classes 0-5, the published map's format) for every
-    scene with figures in series.json, index.csv (scene, sha256, run_id,
-    series_sha256, series.json sha256), README.txt and SHA256SUMS.
+    scene with figures in series.json, index.csv (scene, sha256, bytes,
+    run_id, series_sha256, series.json sha256, map_key, smolf_version,
+    config_hash), README.txt and SHA256SUMS.
 
-    Verifies the publish like `export series-csv`, then rebuilds each map
-    from the run behind it and the scene cache (a missing scene is
+    Verifies the publish like `export series-csv`, then keeps each map of
+    the previous export whose map_key, smolf version and config hash are
+    unchanged (whatever run it came from) and rebuilds the rest from the
+    run behind the publish and the scene cache (a missing scene is
     re-ingested by its exact item id). Refuses (exit 2) a missing or
     incomplete run, a run that is not the publish's series, any map that
     disagrees with the run or with series.json, and an --out holding files

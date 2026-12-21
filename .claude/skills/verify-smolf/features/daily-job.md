@@ -17,7 +17,7 @@ The scheduled daily job is three commands in order: `smolf levels update`, then 
 
 Preconditions:
 
-- A run made with `new --ref <commit> --shared-cache`. `doctor --net` shows `checkout: read-only`, `git: clean`, and 200 for all three hosts.
+- A run made with `new --ref <commit> --shared-cache`. `doctor --net` shows `checkout: read-only`, `git: clean`, and 200 for Earth Search, Planetary Computer and the SIH (the CMR line matters only for Sentinel-1).
 
 - **Stamp.** Run `touch "$RUN/evidence/stamp"` before the first step.
 - **Bad data dir.** Run `(. "$RUN/env"; cd /tmp; SMOLF_DATA_DIR=rel "$SMOLF" levels show 2026-11-05; echo rc=$?)`. You get `error: SMOLF_DATA_DIR='rel' must be an absolute path outside the checkout` and `rc=1`. Repeat with `SMOLF_DATA_DIR="$SMOLF_CODE/var"`: `error: SMOLF_DATA_DIR='…/checkout/var' must be outside the checkout (…/checkout)` and `rc=1`. Save both outputs to `$RUN/evidence/`.
